@@ -1,0 +1,113 @@
+from __future__ import annotations
+
+import argparse
+import gc
+import json
+import os
+import sys
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROJECT_ROOT / "src"))
+
+from hmm.config import load_config, load_model_manifest, save_json
+from hmm.models.clip_fusion import CLIPFusionEncoder
+from hmm.models.image_encoder import ImageEncoder
+from hmm.models.text_encoder import TextEncoder
+from hmm.models.video_encoder import VideoEncoder
+
+
+def _parameter_count(module) -> int:
+    return sum(parameter.numel() for parameter in module.parameters())
+
+
+def _output_path(value: str) -> Path:
+    target = Path(value).expanduser()
+    target = target.resolve() if target.is_absolute() else (PROJECT_ROOT / target).resolve()
+    try:
+        target.relative_to(PROJECT_ROOT)
+    except ValueError as exc:
+        raise ValueError(f"模型核验报告必须写入 HMM 目录内: {target}") from exc
+    return target
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="完全离线加载并核验 HMM 正式骨干")
+    parser.add_argument("--config", default="configs/hmm_strict.yaml")
+    parser.add_argument("--output", default="results/model_inventory.json")
+    args = parser.parse_args()
+
+    os.environ["HF_HUB_OFFLINE"] = "1"
+    os.environ["TRANSFORMERS_OFFLINE"] = "1"
+    config = load_config(args.config)
+    manifest = load_model_manifest(config)
+    model_config = config["models"]
+    inventory: dict[str, dict[str, object]] = {}
+
+    text = TextEncoder(
+        manifest["bert"]["path"],
+        max_length=int(model_config["bert"]["max_length"]),
+        trainable=False,
+    )
+    inventory["text"] = {
+        "name": manifest["bert"]["identifier"],
+        "path": manifest["bert"]["path"],
+        "output_dim": text.output_dim,
+        "parameters": _parameter_count(text),
+    }
+    del text
+    gc.collect()
+
+    video = VideoEncoder(manifest["vivit"]["path"], trainable=False)
+    inventory["video"] = {
+        "name": manifest["vivit"]["identifier"],
+        "path": manifest["vivit"]["path"],
+        "output_dim": video.output_dim,
+        "num_frames": video.required_frames,
+        "parameters": _parameter_count(video),
+    }
+    del video
+    gc.collect()
+
+    for key in ("clip_text_image", "clip_text_video"):
+        branch = CLIPFusionEncoder(
+            model_config[key]["architecture"],
+            manifest[key]["path"],
+            trainable=False,
+        )
+        checkpoint = Path(manifest[key]["path"])
+        inventory[key] = {
+            "name": manifest[key]["identifier"],
+            "path": str(checkpoint),
+            "bytes": checkpoint.stat().st_size,
+            "output_dim": branch.output_dim,
+            "parameters": _parameter_count(branch),
+        }
+        del branch
+        gc.collect()
+
+    image = ImageEncoder(manifest["resnet101_weights"]["path"], trainable=False)
+    checkpoint = Path(manifest["resnet101_weights"]["path"])
+    inventory["image"] = {
+        "name": "resnet101",
+        "weights": manifest["resnet101_weights"]["identifier"],
+        "path": str(checkpoint),
+        "bytes": checkpoint.stat().st_size,
+        "output_dim": image.output_dim,
+        "parameters": _parameter_count(image),
+    }
+    del image
+    gc.collect()
+
+    target = _output_path(args.output)
+    payload = {
+        "verified_offline": True,
+        "manifest": str(Path(config["models"]["manifest_path"])),
+        "backbones": inventory,
+    }
+    save_json(payload, target)
+    print(json.dumps({"verified_offline": True, "inventory": str(target)}, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

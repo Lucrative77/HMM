@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+tests/.pytest_tmp/
+tests/synthetic/dataset/
+outputs/*
+*.egg-info/
+build/
+dist/
+logs/
+cache/
+results/
+.huggingface_cache/
+*.out
+*.err
