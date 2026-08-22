@@ -52,7 +52,7 @@ def probe(label: str, model_path: Path, sentences: list[str]) -> None:
 
 
 def main() -> None:
-    xlmr_config = json.loads((MODELS_ROOT / "xlm-roberta-large-facebookai" / "config.json").read_text())
+    xlmr_config = json.loads((MODELS_ROOT / "FacebookAI-xlm-roberta-large" / "config.json").read_text())
     print(
         "xlmr: arch=%s hidden=%d layers=%d vocab=%d max_pos=%d"
         % (
@@ -63,7 +63,7 @@ def main() -> None:
             xlmr_config["max_position_embeddings"],
         )
     )
-    probe("xlm-roberta-large", MODELS_ROOT / "xlm-roberta-large-facebookai", SENTENCES)
+    probe("xlm-roberta-large", MODELS_ROOT / "FacebookAI-xlm-roberta-large", SENTENCES)
     probe("bert-base-uncased", MODELS_ROOT / "bert-base-uncased", SENTENCES)
 
 

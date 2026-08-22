@@ -9,16 +9,16 @@ from pathlib import Path
 import torch
 from tqdm import tqdm
 
-from hmm.config import apply_path_overrides, load_config, load_model_manifest, save_json
-from hmm.data.actor_dataset import load_actor_repository
-from hmm.features.cache import FeatureCacheStore
-from hmm.models.hmm import HMMSemanticEncoder
-from hmm.reproducibility import capture_environment, seed_everything
+from utils.config import apply_path_overrides, load_config, load_model_manifest, save_json
+from data.actor_dataset import load_actor_repository
+from features.cache import FeatureCacheStore
+from models.hmm import HMMSemanticEncoder
+from utils.reproducibility import capture_environment, seed_everything
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="离线编码 HMM 所有原始模态特征")
-    parser.add_argument("--config", default="configs/hmm_strict.yaml")
+    parser.add_argument("--config", default="configs/bert&clip.yaml")
     parser.add_argument("--dataset-root")
     parser.add_argument("--cache-dir")
     parser.add_argument("--source-actors")
@@ -62,7 +62,7 @@ def main() -> None:
     mode = str(config["project"]["mode"])
     frozen_sections = (
         ("xlmr", "mclip", "resnet", "vivit", "clip_text_image", "clip_text_video")
-        if mode == "crosslingual_adapted"
+        if mode == "xlmr_mclip"
         else ("bert", "resnet", "vivit", "clip_text_image", "clip_text_video")
     )
     for section_name in frozen_sections:
@@ -92,7 +92,7 @@ def main() -> None:
         "pooling": {
             "text": str(
                 encode_config["models"][
-                    "xlmr" if mode == "crosslingual_adapted" else "bert"
+                    "xlmr" if mode == "xlmr_mclip" else "bert"
                 ].get("pooling", "pooler_then_cls")
             ),
             "vivit": encoder.video_encoder.pooling_used,

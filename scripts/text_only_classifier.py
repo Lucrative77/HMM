@@ -23,7 +23,7 @@ import torch
 UIL = Path("/public/home/robertchen/tlx20254227039/UIL")
 PAIRS = UIL / "Dataset/pairs"
 HMC2 = UIL / "HDI-HMC2/cache/text_features"
-HMM_CACHE = UIL / "HMM/outputs/feature_cache/hmm_low_vram/actors"
+HMM_CACHE = UIL / "HMM/processed/bert&clip/features/actors"
 
 
 def load_pairs(split: str) -> list[dict]:

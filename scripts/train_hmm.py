@@ -9,7 +9,7 @@ from pathlib import Path
 
 import torch
 
-from hmm.config import (
+from utils.config import (
     apply_path_overrides,
     create_run_directory,
     load_config,
@@ -18,27 +18,27 @@ from hmm.config import (
     save_yaml,
     serializable_config,
 )
-from hmm.data.actor_dataset import load_actor_repository
-from hmm.data.graph_loader import load_graphs
-from hmm.data.pair_dataset import load_pair_splits
-from hmm.data.validators import (
+from data.actor_dataset import load_actor_repository
+from data.graph_loader import load_graphs
+from data.pair_dataset import load_pair_splits
+from data.validators import (
     assert_no_pair_leakage,
     build_integrity_report,
     build_schema_report,
     write_reports,
 )
-from hmm.evaluation.evaluator import encode_actor_cache, evaluate_pairs, save_predictions, score_pairs
-from hmm.evaluation.threshold import select_validation_threshold
-from hmm.logging_utils import configure_logging
-from hmm.models.hmm import HMMModel
-from hmm.reproducibility import capture_environment, seed_everything
-from hmm.training.node2vec import train_or_load_node2vec
-from hmm.training.trainer import HMMTrainer
+from evaluation.evaluator import encode_actor_cache, evaluate_pairs, save_predictions, score_pairs
+from evaluation.threshold import select_validation_threshold
+from utils.logging_utils import configure_logging
+from models.hmm import HMMModel
+from utils.reproducibility import capture_environment, seed_everything
+from training.node2vec import train_or_load_node2vec
+from training.trainer import HMMTrainer
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="训练并只用验证集选择 HMM 二分类阈值")
-    parser.add_argument("--config", default="configs/hmm_strict.yaml")
+    parser.add_argument("--config", default="configs/bert&clip.yaml")
     parser.add_argument("--dataset-root")
     parser.add_argument("--output-root")
     parser.add_argument("--source-actors")
@@ -98,20 +98,21 @@ def _resolve_reusable_report_dir(config: dict) -> Path | None:
 
 
 def write_or_reuse_data_reports(config: dict, actors, graphs: dict, splits: dict, run_dir: Path, logger: logging.Logger) -> None:
+    results_dir = run_dir / "results"
     reusable_report_dir = _resolve_reusable_report_dir(config)
     if reusable_report_dir is None:
         schema = build_schema_report(config)
         integrity = build_integrity_report(actors, graphs, splits)
-        write_reports(schema, integrity, run_dir)
+        write_reports(schema, integrity, results_dir)
         return
 
     schema_source = reusable_report_dir / "data_schema_report.json"
     if schema_source.is_file():
-        shutil.copy2(schema_source, run_dir / "data_schema_report.json")
+        shutil.copy2(schema_source, results_dir / "data_schema_report.json")
     else:
         schema = build_schema_report(config)
-        save_json(schema, run_dir / "data_schema_report.json")
-    shutil.copy2(reusable_report_dir / "data_integrity_report.json", run_dir / "data_integrity_report.json")
+        save_json(schema, results_dir / "data_schema_report.json")
+    shutil.copy2(reusable_report_dir / "data_integrity_report.json", results_dir / "data_integrity_report.json")
     logger.info("reused_data_reports_from=%s", reusable_report_dir)
 
 
@@ -123,6 +124,7 @@ def final_evaluation(
     config: dict,
     run_dir: Path,
 ) -> dict:
+    results_dir = run_dir / "results"
     actor_batch_size = int(config["evaluation"]["actor_batch_size"])
     validation_ids = [actor_id for pair in validation_pairs for actor_id in (pair.source_id, pair.target_id)]
     validation_cache = encode_actor_cache(model, actors, validation_ids, actor_batch_size)
@@ -138,15 +140,15 @@ def final_evaluation(
             "criterion": criterion,
             "threshold": threshold,
         },
-        run_dir / "threshold.json",
+        results_dir / "threshold.json",
     )
-    save_predictions(run_dir / "val_predictions.csv", validation_pairs, validation_scores, threshold)
+    save_predictions(results_dir / "val_predictions.csv", validation_pairs, validation_scores, threshold)
 
     test_ids = [actor_id for pair in test_pairs for actor_id in (pair.source_id, pair.target_id)]
     test_cache = encode_actor_cache(model, actors, test_ids, actor_batch_size)
     test_scores = score_pairs(model, test_pairs, test_cache)
     result = evaluate_pairs(test_pairs, test_scores, threshold)
-    save_predictions(run_dir / "test_predictions.csv", test_pairs, test_scores, threshold)
+    save_predictions(results_dir / "test_predictions.csv", test_pairs, test_scores, threshold)
     metrics = {
         "model": config["project"]["model_label"],
         "mode": config["project"]["mode"],
@@ -154,7 +156,7 @@ def final_evaluation(
         "threshold": threshold,
         **result.metrics.to_dict(),
     }
-    save_json(metrics, run_dir / "test_metrics.json")
+    save_json(metrics, results_dir / "test_metrics.json")
     print(
         "HMM测试集结果："
         f"Accuracy为{metrics['accuracy'] * 100:.2f}%，"
@@ -193,7 +195,7 @@ def main() -> None:
     seed_everything(int(config["seed"]), bool(config["runtime"].get("deterministic", True)))
     device = require_device(config)
     run_dir = create_run_directory(config, args.run_id)
-    logger = configure_logging(run_dir / "train.log")
+    logger = configure_logging(run_dir / "logs" / "train.log")
     save_yaml(serializable_config(config), run_dir / "resolved_config.yaml")
     environment = capture_environment()
     save_json(environment, run_dir / "environment.json")

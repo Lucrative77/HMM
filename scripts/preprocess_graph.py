@@ -5,14 +5,14 @@ import argparse
 import json
 from pathlib import Path
 
-from hmm.config import load_config
-from hmm.data.actor_dataset import load_actor_repository
-from hmm.data.graph_loader import load_graphs
+from utils.config import load_config
+from data.actor_dataset import load_actor_repository
+from data.graph_loader import load_graphs
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="生成平台隔离图结构摘要")
-    parser.add_argument("--config", default="configs/hmm_strict.yaml")
+    parser.add_argument("--config", default="configs/bert&clip.yaml")
     parser.add_argument("--dataset-root")
     parser.add_argument("--output", default="outputs/graph_report.json")
     return parser.parse_args()

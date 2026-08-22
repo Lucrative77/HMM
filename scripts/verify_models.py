@@ -10,11 +10,11 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
-from hmm.config import load_config, load_model_manifest, save_json
-from hmm.models.clip_fusion import CLIPFusionEncoder
-from hmm.models.image_encoder import ImageEncoder
-from hmm.models.text_encoder import TextEncoder
-from hmm.models.video_encoder import VideoEncoder
+from utils.config import load_config, load_model_manifest, save_json
+from models.clip_fusion import CLIPFusionEncoder
+from models.image_encoder import ImageEncoder
+from models.text_encoder import TextEncoder
+from models.video_encoder import VideoEncoder
 
 
 def _parameter_count(module) -> int:
@@ -33,7 +33,7 @@ def _output_path(value: str) -> Path:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="完全离线加载并核验 HMM 正式骨干")
-    parser.add_argument("--config", default="configs/hmm_strict.yaml")
+    parser.add_argument("--config", default="configs/bert&clip.yaml")
     parser.add_argument("--output", default="results/model_inventory.json")
     args = parser.parse_args()
 

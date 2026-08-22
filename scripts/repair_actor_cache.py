@@ -7,7 +7,7 @@
 全部模态特征（text/image/video/clip），不能只靠 reencode_text.py 修补。
 
 用法（GPU 节点内，登录节点内存不够）：
-    python scripts/repair_actor_cache.py --config configs/hmm_crosslingual_low_vram.yaml \
+    python scripts/repair_actor_cache.py --config 'configs/xlm-r&m-clip.yaml' \
         --actor-ids douban_0914
 """
 
@@ -21,11 +21,11 @@ from pathlib import Path
 import torch
 from tqdm import tqdm
 
-from hmm.config import load_config, load_model_manifest
-from hmm.data.actor_dataset import load_actor_repository
-from hmm.features.cache import FEATURE_KEYS, FeatureCacheStore
-from hmm.models.hmm import HMMSemanticEncoder
-from hmm.reproducibility import seed_everything
+from utils.config import load_config, load_model_manifest
+from data.actor_dataset import load_actor_repository
+from features.cache import FEATURE_KEYS, FeatureCacheStore
+from models.hmm import HMMSemanticEncoder
+from utils.reproducibility import seed_everything
 
 
 def parse_args() -> argparse.Namespace:
@@ -55,7 +55,7 @@ def main() -> None:
     mode = str(config["project"]["mode"])
     frozen_sections = (
         ("xlmr", "mclip", "resnet", "vivit", "clip_text_image", "clip_text_video")
-        if mode == "crosslingual_adapted"
+        if mode == "xlmr_mclip"
         else ("bert", "resnet", "vivit", "clip_text_image", "clip_text_video")
     )
     for section_name in frozen_sections:

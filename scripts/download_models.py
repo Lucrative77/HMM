@@ -14,19 +14,20 @@ from tqdm import tqdm
 from torchvision.models import ResNet101_Weights
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-MODELS_ROOT = Path("/public/home/robertchen/tlx20254227039/UIL/Models")
-TARGET_ROOT = PROJECT_ROOT / "hmm"
+MODELS_ROOT = PROJECT_ROOT.parent / "Models"
+MANIFEST_ROOT = MODELS_ROOT / "manifests"
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="下载 HMM 严格模式所需预训练模型")
+    parser = argparse.ArgumentParser(description="下载 BERT + CLIP 配置所需预训练模型")
     parser.add_argument("--minimum-free-gb", type=float, default=8.0)
     parser.add_argument("--force", action="store_true")
     return parser.parse_args()
 
 
 def ensure_disk_space(minimum_free_gb: float) -> None:
-    TARGET_ROOT.mkdir(parents=True, exist_ok=True)
+    MODELS_ROOT.mkdir(parents=True, exist_ok=True)
+    MANIFEST_ROOT.mkdir(parents=True, exist_ok=True)
     free = shutil.disk_usage(MODELS_ROOT).free / (1024**3)
     if free < minimum_free_gb:
         raise RuntimeError(
@@ -62,7 +63,7 @@ def download_huggingface(
     filenames: tuple[str, ...],
     force: bool,
 ) -> Path:
-    target = TARGET_ROOT / directory_name
+    target = MODELS_ROOT / directory_name
     endpoint = os.environ.get("HF_ENDPOINT", "https://huggingface.co").rstrip("/")
     for filename in filenames:
         url = f"{endpoint}/{repo_id}/resolve/main/{filename}"
@@ -71,7 +72,7 @@ def download_huggingface(
 
 
 def download_openclip(architecture: str, pretrained: str, directory_name: str, force: bool) -> Path:
-    target = TARGET_ROOT / directory_name
+    target = MODELS_ROOT / directory_name
     target.mkdir(parents=True, exist_ok=True)
     config = open_clip.get_pretrained_cfg(architecture, pretrained)
     if not config or not config.get("url"):
@@ -89,7 +90,7 @@ def download_openclip(architecture: str, pretrained: str, directory_name: str, f
 
 def download_resnet101(force: bool) -> Path:
     url = ResNet101_Weights.IMAGENET1K_V2.url
-    target = TARGET_ROOT / "resnet101" / Path(url).name
+    target = MODELS_ROOT / "resnet101-imagenet1k-v2" / Path(url).name
     target.parent.mkdir(parents=True, exist_ok=True)
     if force and target.exists():
         target.unlink()
@@ -123,7 +124,7 @@ def main() -> None:
         "clip_text_video": {"identifier": "ViT-B-32/openai", "path": str(clip_tv.resolve())},
         "resnet101_weights": {"identifier": "IMAGENET1K_V2", "path": str(resnet.resolve())},
     }
-    manifest_path = TARGET_ROOT / "model_manifest.json"
+    manifest_path = MANIFEST_ROOT / "bert_clip.json"
     with manifest_path.open("w", encoding="utf-8") as handle:
         json.dump(manifest, handle, ensure_ascii=False, indent=2)
     print(f"模型下载完成，清单：{manifest_path}")

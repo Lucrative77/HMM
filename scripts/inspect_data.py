@@ -4,11 +4,11 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from hmm.config import apply_path_overrides, load_config
-from hmm.data.actor_dataset import load_actor_repository
-from hmm.data.graph_loader import load_graphs
-from hmm.data.pair_dataset import load_pair_splits
-from hmm.data.validators import (
+from utils.config import apply_path_overrides, load_config
+from data.actor_dataset import load_actor_repository
+from data.graph_loader import load_graphs
+from data.pair_dataset import load_pair_splits
+from data.validators import (
     assert_no_pair_leakage,
     build_integrity_report,
     build_schema_report,
@@ -18,9 +18,9 @@ from hmm.data.validators import (
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="检查 HMM 数据字段、媒体、图和账户对泄漏")
-    parser.add_argument("--config", default="configs/hmm_strict.yaml")
+    parser.add_argument("--config", default="configs/bert&clip.yaml")
     parser.add_argument("--dataset-root")
-    parser.add_argument("--output-dir", default="outputs")
+    parser.add_argument("--output-dir")
     parser.add_argument("--source-actors")
     parser.add_argument("--target-actors")
     parser.add_argument("--source-edges")
@@ -54,7 +54,11 @@ def main() -> None:
     graphs = load_graphs(config, actors)
     schema = build_schema_report(config)
     integrity = build_integrity_report(actors, graphs, splits)
-    output_dir = Path(args.output_dir).expanduser().resolve()
+    output_dir = (
+        Path(args.output_dir).expanduser().resolve()
+        if args.output_dir
+        else Path(config["project"]["output_root"]) / "preflight" / "results"
+    )
     project_root = Path(config["_project_root"])
     try:
         output_dir.relative_to(project_root)

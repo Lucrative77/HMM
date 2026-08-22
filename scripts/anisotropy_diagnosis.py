@@ -21,7 +21,7 @@ import torch
 from transformers import AutoModel, AutoTokenizer
 
 MODEL_ROOT = Path("/public/home/robertchen/tlx20254227039/UIL/Models")
-HMM_CACHE = Path("/public/home/robertchen/tlx20254227039/UIL/HMM/outputs/feature_cache/hmm_low_vram/actors")
+HMM_CACHE = Path("/public/home/robertchen/tlx20254227039/UIL/HMM/processed/bert&clip/features/actors")
 
 SENTENCES = [
     # 故意混合主题，确保内容有区分度
@@ -96,7 +96,7 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.which == "xlmr":
-        diagnose("XLM-R", encode_cls(MODEL_ROOT / "xlm-roberta-base"))
+        diagnose("XLM-R", encode_cls(MODEL_ROOT / "FacebookAI-xlm-roberta-base"))
     elif args.which == "bert":
         diagnose("BERT", encode_cls(MODEL_ROOT / "bert-base-uncased"))
     else:

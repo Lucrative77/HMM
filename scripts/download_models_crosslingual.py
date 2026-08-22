@@ -1,10 +1,10 @@
 #!/usr/bin/env python
-"""下载跨语言适配版本（HMM-CrossLingual-Adapted）所需模型。
+"""下载 XLM-R + M-CLIP 配置所需模型。
 
 文本单模态：FacebookAI/xlm-roberta-base
 文本塔：M-CLIP/XLM-Roberta-Large-Vit-B-32（XLM-R-Large + LinearTransformation）
-视觉塔：OpenAI CLIP ViT-B/32（与严格模式共享的 openclip 检查点）
-共享视觉模型：ResNet-101、ViViT-B/16x2（复用严格模式的下载）
+视觉塔：OpenAI CLIP ViT-B/32（与 BERT + CLIP 配置共享）
+共享视觉模型：ResNet-101、ViViT-B/16x2
 """
 
 from __future__ import annotations
@@ -18,13 +18,13 @@ from pathlib import Path
 import requests
 from tqdm import tqdm
 
-from download_models import MODELS_ROOT, TARGET_ROOT as STRICT_TARGET_ROOT
+from download_models import MANIFEST_ROOT, MODELS_ROOT
 
-TARGET_ROOT = Path(__file__).resolve().parents[1] / "hmm_crosslingual"
+TARGET_ROOT = MODELS_ROOT
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="下载 HMM-CrossLingual-Adapted 所需预训练模型")
+    parser = argparse.ArgumentParser(description="下载 XLM-R + M-CLIP 配置所需预训练模型")
     parser.add_argument("--minimum-free-gb", type=float, default=12.0)
     return parser.parse_args()
 
@@ -114,16 +114,16 @@ def main() -> None:
         ),
     )
 
-    # 共享视觉模型：优先复用严格模式已下载的清单
-    strict_manifest_path = STRICT_TARGET_ROOT / "model_manifest.json"
-    if strict_manifest_path.is_file():
-        strict_manifest = json.loads(strict_manifest_path.read_text(encoding="utf-8"))
-        vivit_path = strict_manifest["vivit"]["path"]
-        clip_vit_b32_path = strict_manifest["clip_text_video"]["path"]
-        resnet_path = strict_manifest["resnet101_weights"]["path"]
+    # 共享视觉模型由 BERT + CLIP 下载脚本先准备。
+    bert_clip_manifest_path = MANIFEST_ROOT / "bert_clip.json"
+    if bert_clip_manifest_path.is_file():
+        bert_clip_manifest = json.loads(bert_clip_manifest_path.read_text(encoding="utf-8"))
+        vivit_path = bert_clip_manifest["vivit"]["path"]
+        clip_vit_b32_path = bert_clip_manifest["clip_text_video"]["path"]
+        resnet_path = bert_clip_manifest["resnet101_weights"]["path"]
     else:
         raise FileNotFoundError(
-            f"缺少严格模式模型清单 {strict_manifest_path}，"
+            f"缺少 BERT + CLIP 模型清单 {bert_clip_manifest_path}，"
             "请先运行 python scripts/download_models.py"
         )
 
@@ -145,11 +145,12 @@ def main() -> None:
         "clip_text_video": {"identifier": "ViT-B-32/openai", "path": clip_vit_b32_path},
         "resnet101_weights": {"identifier": "IMAGENET1K_V2", "path": resnet_path},
     }
-    manifest_path = TARGET_ROOT / "model_manifest.json"
+    MANIFEST_ROOT.mkdir(parents=True, exist_ok=True)
+    manifest_path = MANIFEST_ROOT / "xlmr_mclip.json"
     manifest_path.write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
     )
-    print(f"跨语言模型下载完成，清单：{manifest_path}")
+    print(f"XLM-R + M-CLIP 模型下载完成，清单：{manifest_path}")
 
 
 if __name__ == "__main__":

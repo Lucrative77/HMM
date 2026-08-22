@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """诊断 HMM 评分的根因：内积 vs 余弦。
 
-用已训练好的 best_checkpoint 重新编码 val/test 并打分，对比两种打分方式：
+用已训练好的 best_model checkpoint 重新编码 val/test 并打分，对比两种打分方式：
 1. 内积 score = (a * b).sum()         —— 当前训练/评估使用的打分
 2. 余弦 score = cos(a, b)             —— 归一化后内积
 
@@ -9,8 +9,8 @@
 
 用法（GPU 节点）：
     python scripts/diagnose_scoring.py \
-        --config configs/hmm_crosslingual_low_vram.yaml \
-        --checkpoint outputs/hmm_crosslingual_low_vram_interactive/best_checkpoint.pt
+        --config 'configs/xlm-r&m-clip.yaml' \
+        --checkpoint 'outputs/xlm-r&m-clip/<run_id>/checkpoint/best_model.pt'
 """
 from __future__ import annotations
 
@@ -21,15 +21,15 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from hmm.config import apply_path_overrides, load_config, load_model_manifest
-from hmm.data.actor_dataset import load_actor_repository
-from hmm.data.graph_loader import load_graphs
-from hmm.data.pair_dataset import load_pair_splits
-from hmm.evaluation.evaluator import encode_actor_cache
-from hmm.evaluation.threshold import select_validation_threshold
-from hmm.models.hmm import HMMModel
-from hmm.training.checkpoint import load_checkpoint
-from hmm.training.node2vec import train_or_load_node2vec
+from utils.config import apply_path_overrides, load_config, load_model_manifest
+from data.actor_dataset import load_actor_repository
+from data.graph_loader import load_graphs
+from data.pair_dataset import load_pair_splits
+from evaluation.evaluator import encode_actor_cache
+from evaluation.threshold import select_validation_threshold
+from models.hmm import HMMModel
+from training.checkpoint import load_checkpoint
+from training.node2vec import train_or_load_node2vec
 
 logging.basicConfig(level=logging.WARNING)
 

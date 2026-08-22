@@ -2,7 +2,7 @@
 set -euo pipefail
 
 PROJECT_DIR="/public/home/robertchen/tlx20254227039/UIL/HMM"
-ENV_NAME="tlx-bl"
+ENV_NAME="hmm-uil"
 CONDA_SH="/public/home/robertchen/anaconda3/etc/profile.d/conda.sh"
 
 if [[ ! -f "${CONDA_SH}" ]]; then
@@ -23,8 +23,8 @@ fi
 conda activate "${ENV_NAME}"
 python -m pip install --upgrade pip
 python -m pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cu121
-python -m pip install -e .
 python -m pip install -r requirements.txt
+python -m pip install -e .
 python - <<'PY'
 import sys
 import torch

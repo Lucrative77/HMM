@@ -1,17 +1,21 @@
-# PyTorch 系列包从官方 CUDA 12.1 index 解析（原 environment.yml 的 pip 配置）
---extra-index-url https://download.pytorch.org/whl/cu121
-torch==2.5.1
-torchvision==0.20.1
+# torch==2.5.1 与 torchvision==0.20.1 由 scripts/setup_env.sh
+# 从 PyTorch CUDA 12.1 官方源单独安装，避免 pip 误装 CPU 或其他 CUDA 构建。
+
+# Model backbones
 transformers==4.46.3
-open-clip-torch
-huggingface-hub
-safetensors
+open-clip-torch==2.30.0
+huggingface-hub==0.26.2
+safetensors==0.4.5
+
+# Graph and numerical computing
 networkx==3.4.2
 gensim==4.3.3
-scikit-learn
-numpy
-PyYAML
-Pillow
-tqdm
+numpy==1.26.4
+scipy==1.13.1
+
+# Configuration, media, progress, and downloads
+PyYAML==6.0.2
+Pillow==11.0.0
+tqdm==4.67.0
 opencv-python-headless==4.10.0.84
-pytest==8.3.4
+requests==2.32.3

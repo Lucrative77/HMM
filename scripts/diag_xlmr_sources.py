@@ -58,9 +58,8 @@ def probe(label: str, model_path: Path) -> None:
 
 
 def main() -> None:
-    probe("xlm-roberta-base (坏目录, manifest 当前指向)", MODELS_ROOT / "xlm-roberta-base")
-    probe("xlm-roberta-base (官方软链副本)", MODELS_ROOT / "xlm-roberta-base-facebookai-e73636d4")
-    probe("xlm-roberta-large (无官方对照)", MODELS_ROOT / "xlm-roberta-large-facebookai")
+    probe("xlm-roberta-base", MODELS_ROOT / "FacebookAI-xlm-roberta-base")
+    probe("xlm-roberta-large", MODELS_ROOT / "FacebookAI-xlm-roberta-large")
 
 
 if __name__ == "__main__":

@@ -9,7 +9,7 @@ Pre-trained Language Models"）通过对全量特征做均值移除 + 协方差�
 
 在 GPU 节点运行（登录节点会 OOM）：
     python scripts/exp_whiten_xlmr.py \
-        --text-model-path /public/home/robertchen/tlx20254227039/UIL/Models/xlm-roberta-base-facebookai-e73636d4
+        --text-model-path /public/home/robertchen/tlx20254227039/UIL/Models/FacebookAI-xlm-roberta-base
 
 输出 val+test 正负对 text 余弦可分性在三种处理下的对比：
     原始 / 仅去均值 / 白化
@@ -27,14 +27,14 @@ import torch
 import torch.nn.functional as functional
 from tqdm import tqdm
 
-from hmm.config import data_path, load_config
-from hmm.data.actor_dataset import load_actor_repository
-from hmm.models.text_encoder import TextEncoder
+from utils.config import data_path, load_config
+from data.actor_dataset import load_actor_repository
+from models.text_encoder import TextEncoder
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="XLM-R 各向异性白化实验")
-    parser.add_argument("--config", default="configs/hmm_crosslingual_low_vram.yaml")
+    parser.add_argument("--config", default="configs/xlm-r&m-clip.yaml")
     parser.add_argument("--text-model-path", required=True)
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--max-actors", type=int, default=None, help="调试用：最多编码前 N 个 actor")

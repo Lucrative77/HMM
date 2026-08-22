@@ -1,15 +1,30 @@
+# Python bytecode and packaging
 __pycache__/
 *.py[cod]
-.pytest_cache/
-tests/.pytest_tmp/
-tests/synthetic/dataset/
-outputs/*
 *.egg-info/
 build/
 dist/
-logs/
-cache/
-results/
+
+# Local environments and machine-specific files
+.venv/
+venv/
+.env
+.env.*
+.DS_Store
+
+# Tool caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 .huggingface_cache/
+
+# Generated HMM artifacts (Dataset is always external and read-only)
+/processed/
+/outputs/
+/logs/
+/cache/
+/results/
+
+# Scheduler and console logs
 *.out
 *.err

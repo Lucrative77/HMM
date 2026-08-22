@@ -4,16 +4,16 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from hmm.config import load_config
-from hmm.data.actor_dataset import load_actor_repository
-from hmm.data.graph_loader import load_graphs
-from hmm.reproducibility import seed_everything
-from hmm.training.node2vec import train_or_load_node2vec
+from utils.config import load_config
+from data.actor_dataset import load_actor_repository
+from data.graph_loader import load_graphs
+from utils.reproducibility import seed_everything
+from training.node2vec import train_or_load_node2vec
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="分别训练豆瓣与 IMDb Node2Vec")
-    parser.add_argument("--config", default="configs/hmm_strict.yaml")
+    parser.add_argument("--config", default="configs/bert&clip.yaml")
     parser.add_argument("--dataset-root")
     parser.add_argument("--force", action="store_true")
     return parser.parse_args()

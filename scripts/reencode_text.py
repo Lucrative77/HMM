@@ -3,19 +3,19 @@
 
 用法（GPU 节点内）：
   方法一 BERT+CLIP（text 用 bert-base-uncased，维度不变 768，中文全 UNK 使文本失效）：
-    python scripts/reencode_text.py --config configs/hmm_low_vram.yaml \
+    python scripts/reencode_text.py --config 'configs/bert&clip.yaml' \
         --text-model-path /public/home/robertchen/tlx20254227039/UIL/Models/bert-base-uncased \
-        --cache-dir outputs/feature_cache/hmm_low_vram
+        --cache-dir 'processed/bert&clip/features'
 
-  方法二 XLM-R+M-CLIP（模型族 = xlm-roberta-large 单模态文本塔 + M-CLIP 跨模态塔；
+  方法二 XLM-R+M-CLIP（模型族 = xlm-roberta-base 单模态文本塔 + M-CLIP 跨模态塔；
   跨语言场景文本用 XLM-R 编码；bert-base-multilingual-cased 编码的旧缓存需重写）：
-    python scripts/reencode_text.py --config configs/hmm_crosslingual_low_vram.yaml \
-        --text-model-path /public/home/robertchen/tlx20254227039/UIL/Models/xlm-roberta-large-facebookai \
+    python scripts/reencode_text.py --config 'configs/xlm-r&m-clip.yaml' \
+        --text-model-path /public/home/robertchen/tlx20254227039/UIL/Models/FacebookAI-xlm-roberta-base \
         --whiten
 
   先小规模验证新文本特征质量（不写缓存）：
-    python scripts/reencode_text.py --config configs/hmm_crosslingual_low_vram.yaml \
-        --text-model-path /public/home/robertchen/tlx20254227039/UIL/Models/xlm-roberta-large-facebookai \
+    python scripts/reencode_text.py --config 'configs/xlm-r&m-clip.yaml' \
+        --text-model-path /public/home/robertchen/tlx20254227039/UIL/Models/FacebookAI-xlm-roberta-base \
         --dry-run --limit 8
 
 输出：
@@ -38,11 +38,11 @@ import torch
 import torch.nn.functional as functional
 from tqdm import tqdm
 
-from hmm.config import data_path, load_config
-from hmm.data.actor_dataset import load_actor_repository
-from hmm.features.cache import FeatureCacheStore
-from hmm.models.text_encoder import TextEncoder
-from hmm.reproducibility import seed_everything
+from utils.config import data_path, load_config
+from data.actor_dataset import load_actor_repository
+from features.cache import FeatureCacheStore
+from models.text_encoder import TextEncoder
+from utils.reproducibility import seed_everything
 
 
 def parse_args() -> argparse.Namespace:
@@ -65,7 +65,7 @@ def parse_args() -> argparse.Namespace:
 
 def build_text_encoder(config: dict, model_path: str) -> TextEncoder:
     mode = str(config["project"]["mode"])
-    section = config["models"]["xlmr" if mode == "crosslingual_adapted" else "bert"]
+    section = config["models"]["xlmr" if mode == "xlmr_mclip" else "bert"]
     return TextEncoder(
         model_path,
         max_length=int(section["max_length"]),

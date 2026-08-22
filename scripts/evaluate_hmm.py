@@ -6,15 +6,15 @@ from pathlib import Path
 
 import torch
 
-from hmm.config import apply_path_overrides, load_config, load_model_manifest, save_json
-from hmm.data.actor_dataset import load_actor_repository
-from hmm.data.graph_loader import load_graphs
-from hmm.data.pair_dataset import load_pair_splits
-from hmm.evaluation.evaluator import encode_actor_cache, evaluate_pairs, save_predictions, score_pairs
-from hmm.evaluation.threshold import select_validation_threshold
-from hmm.models.hmm import HMMModel
-from hmm.reproducibility import seed_everything
-from hmm.training.checkpoint import load_checkpoint
+from utils.config import apply_path_overrides, load_config, load_model_manifest, save_json
+from data.actor_dataset import load_actor_repository
+from data.graph_loader import load_graphs
+from data.pair_dataset import load_pair_splits
+from evaluation.evaluator import encode_actor_cache, evaluate_pairs, save_predictions, score_pairs
+from evaluation.threshold import select_validation_threshold
+from models.hmm import HMMModel
+from utils.reproducibility import seed_everything
+from training.checkpoint import load_checkpoint
 
 
 def parse_args() -> argparse.Namespace:
@@ -37,10 +37,12 @@ def main() -> None:
         raise RuntimeError("评估要求 GPU；请先通过指定 srun 命令申请 GPU")
     seed_everything(int(config["seed"]), bool(config["runtime"].get("deterministic", True)))
     checkpoint = Path(args.checkpoint).expanduser().resolve()
-    run_dir = checkpoint.parent
-    if (run_dir / "test_metrics.json").exists():
+    run_dir = checkpoint.parent.parent if checkpoint.parent.name == "checkpoint" else checkpoint.parent
+    results_dir = run_dir / "results"
+    results_dir.mkdir(parents=True, exist_ok=True)
+    if (results_dir / "test_metrics.json").exists():
         raise RuntimeError(
-            f"{run_dir / 'test_metrics.json'} 已存在。为避免重复查看测试集，默认拒绝再次评估。"
+            f"{results_dir / 'test_metrics.json'} 已存在。为避免重复查看测试集，默认拒绝再次评估。"
         )
     verify_images = bool(config["runtime"].get("verify_images_during_training", True))
     actors = load_actor_repository(config, verify_images=verify_images)
@@ -66,17 +68,17 @@ def main() -> None:
             "criterion": criterion,
             "threshold": threshold,
         },
-        run_dir / "threshold.json",
+        results_dir / "threshold.json",
     )
     save_predictions(
-        run_dir / "val_predictions.csv", splits["validation"], validation_scores, threshold
+        results_dir / "val_predictions.csv", splits["validation"], validation_scores, threshold
     )
 
     test_ids = [actor_id for pair in splits["test"] for actor_id in (pair.source_id, pair.target_id)]
     test_cache = encode_actor_cache(model, actors, test_ids, batch_size)
     test_scores = score_pairs(model, splits["test"], test_cache)
     result = evaluate_pairs(splits["test"], test_scores, threshold)
-    save_predictions(run_dir / "test_predictions.csv", splits["test"], test_scores, threshold)
+    save_predictions(results_dir / "test_predictions.csv", splits["test"], test_scores, threshold)
     metrics = {
         "model": config["project"]["model_label"],
         "mode": config["project"]["mode"],
@@ -84,7 +86,7 @@ def main() -> None:
         "threshold": threshold,
         **result.metrics.to_dict(),
     }
-    save_json(metrics, run_dir / "test_metrics.json")
+    save_json(metrics, results_dir / "test_metrics.json")
     print(
         "HMM测试集结果："
         f"Accuracy为{metrics['accuracy'] * 100:.2f}%，"
