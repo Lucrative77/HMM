@@ -96,7 +96,7 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.which == "xlmr":
-        diagnose("XLM-R", encode_cls(MODEL_ROOT / "FacebookAI-xlm-roberta-base"))
+        diagnose("XLM-R", encode_cls(MODEL_ROOT / "xlm-roberta-base"))
     elif args.which == "bert":
         diagnose("BERT", encode_cls(MODEL_ROOT / "bert-base-uncased"))
     else:

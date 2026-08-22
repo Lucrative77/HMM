@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from utils.config import load_model_manifest
+from utils.config import load_model_paths
 from data.actor_dataset import ActorRepository, load_actor_repository
 from data.graph_loader import PlatformGraph, load_graphs
 from data.pair_dataset import PairRecord, load_pair_splits
@@ -42,5 +42,5 @@ def build_model(
 ) -> tuple[HMMModel, ActorRepository, dict[str, PlatformGraph], dict[str, list[PairRecord]]]:
     actors, graphs, pairs = load_project_data(config, verify_images=verify_images)
     ensure_node2vec(config, graphs)
-    model = HMMModel(config, load_model_manifest(config), graphs)
+    model = HMMModel(config, load_model_paths(config), graphs)
     return model, actors, graphs, pairs

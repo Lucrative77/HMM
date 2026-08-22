@@ -58,8 +58,8 @@ def probe(label: str, model_path: Path) -> None:
 
 
 def main() -> None:
-    probe("xlm-roberta-base", MODELS_ROOT / "FacebookAI-xlm-roberta-base")
-    probe("xlm-roberta-large", MODELS_ROOT / "FacebookAI-xlm-roberta-large")
+    probe("xlm-roberta-base", MODELS_ROOT / "xlm-roberta-base")
+    probe("xlm-roberta-large", MODELS_ROOT / "xlm-roberta-large-facebookai")
 
 
 if __name__ == "__main__":

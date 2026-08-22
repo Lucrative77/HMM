@@ -54,7 +54,7 @@ def report(name: str, path: Path) -> None:
 
 
 def main() -> None:
-    report("XLM-R", MODEL_ROOT / "FacebookAI-xlm-roberta-base")
+    report("XLM-R", MODEL_ROOT / "xlm-roberta-base")
     report("BERT", MODEL_ROOT / "bert-base-uncased")
 
 

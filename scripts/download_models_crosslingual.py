@@ -10,7 +10,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import shutil
 from pathlib import Path
@@ -18,7 +17,7 @@ from pathlib import Path
 import requests
 from tqdm import tqdm
 
-from download_models import MANIFEST_ROOT, MODELS_ROOT
+from download_models import MODELS_ROOT
 
 TARGET_ROOT = MODELS_ROOT
 
@@ -78,7 +77,7 @@ def main() -> None:
 
     xlmr = download_repo(
         "FacebookAI/xlm-roberta-base",
-        "FacebookAI-xlm-roberta-base",
+        "xlm-roberta-base",
         (
             "config.json",
             "model.safetensors",
@@ -91,7 +90,7 @@ def main() -> None:
     )
     xlmr_large = download_repo(
         "FacebookAI/xlm-roberta-large",
-        "FacebookAI-xlm-roberta-large",
+        "xlm-roberta-large-facebookai",
         (
             "config.json",
             "model.safetensors",
@@ -114,43 +113,21 @@ def main() -> None:
         ),
     )
 
-    # 共享视觉模型由 BERT + CLIP 下载脚本先准备。
-    bert_clip_manifest_path = MANIFEST_ROOT / "bert_clip.json"
-    if bert_clip_manifest_path.is_file():
-        bert_clip_manifest = json.loads(bert_clip_manifest_path.read_text(encoding="utf-8"))
-        vivit_path = bert_clip_manifest["vivit"]["path"]
-        clip_vit_b32_path = bert_clip_manifest["clip_text_video"]["path"]
-        resnet_path = bert_clip_manifest["resnet101_weights"]["path"]
-    else:
-        raise FileNotFoundError(
-            f"缺少 BERT + CLIP 模型清单 {bert_clip_manifest_path}，"
-            "请先运行 python scripts/download_models.py"
-        )
-
-    manifest = {
-        "xlmr": {
-            "identifier": "FacebookAI/xlm-roberta-base",
-            "path": str(xlmr.resolve()),
-        },
-        "xlmr_large": {
-            "identifier": "FacebookAI/xlm-roberta-large",
-            "path": str(xlmr_large.resolve()),
-        },
-        "mclip": {
-            "identifier": "M-CLIP/XLM-Roberta-Large-Vit-B-32",
-            "path": str(mclip.resolve()),
-        },
-        "vivit": {"identifier": "google/vivit-b-16x2-kinetics400", "path": vivit_path},
-        "clip_text_image": {"identifier": "ViT-B-32/openai", "path": clip_vit_b32_path},
-        "clip_text_video": {"identifier": "ViT-B-32/openai", "path": clip_vit_b32_path},
-        "resnet101_weights": {"identifier": "IMAGENET1K_V2", "path": resnet_path},
-    }
-    MANIFEST_ROOT.mkdir(parents=True, exist_ok=True)
-    manifest_path = MANIFEST_ROOT / "xlmr_mclip.json"
-    manifest_path.write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
+    # 共享视觉骨干由 BERT + CLIP 下载脚本先准备。
+    shared_paths = (
+        MODELS_ROOT / "vivit-b-16x2-kinetics400",
+        MODELS_ROOT / "openclip-vit-b-32-openai" / "ViT-B-32.pt",
+        MODELS_ROOT / "resnet101-imagenet1k-v2" / "resnet101-cd907fc2.pth",
     )
-    print(f"XLM-R + M-CLIP 模型下载完成，清单：{manifest_path}")
+    missing = [path for path in shared_paths if not path.exists()]
+    if missing:
+        raise FileNotFoundError(
+            "缺少共享视觉模型，请先运行 python scripts/download_models.py："
+            + ", ".join(str(path) for path in missing)
+        )
+    print("XLM-R + M-CLIP 模型下载完成：")
+    for path in (xlmr, xlmr_large, mclip):
+        print(f"  {path.resolve()}")
 
 
 if __name__ == "__main__":

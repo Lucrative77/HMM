@@ -9,7 +9,7 @@ Pre-trained Language Models"）通过对全量特征做均值移除 + 协方差�
 
 在 GPU 节点运行（登录节点会 OOM）：
     python scripts/exp_whiten_xlmr.py \
-        --text-model-path /public/home/robertchen/tlx20254227039/UIL/Models/FacebookAI-xlm-roberta-base
+        --text-model-path /public/home/robertchen/tlx20254227039/UIL/Models/xlm-roberta-base
 
 输出 val+test 正负对 text 余弦可分性在三种处理下的对比：
     原始 / 仅去均值 / 白化

@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import shutil
 from pathlib import Path
@@ -15,7 +14,6 @@ from torchvision.models import ResNet101_Weights
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 MODELS_ROOT = PROJECT_ROOT.parent / "Models"
-MANIFEST_ROOT = MODELS_ROOT / "manifests"
 
 
 def parse_args() -> argparse.Namespace:
@@ -27,7 +25,6 @@ def parse_args() -> argparse.Namespace:
 
 def ensure_disk_space(minimum_free_gb: float) -> None:
     MODELS_ROOT.mkdir(parents=True, exist_ok=True)
-    MANIFEST_ROOT.mkdir(parents=True, exist_ok=True)
     free = shutil.disk_usage(MODELS_ROOT).free / (1024**3)
     if free < minimum_free_gb:
         raise RuntimeError(
@@ -110,24 +107,15 @@ def main() -> None:
     )
     vivit = download_huggingface(
         "google/vivit-b-16x2-kinetics400",
-        "google-vivit-b-16x2-kinetics400",
+        "vivit-b-16x2-kinetics400",
         ("config.json", "preprocessor_config.json", "pytorch_model.bin"),
         args.force,
     )
-    clip_ti = download_openclip("RN101", "openai", "openclip-rn101-openai", args.force)
-    clip_tv = download_openclip("ViT-B-32", "openai", "openclip-vit-b-32-openai", args.force)
+    clip = download_openclip("ViT-B-32", "openai", "openclip-vit-b-32-openai", args.force)
     resnet = download_resnet101(args.force)
-    manifest = {
-        "bert": {"identifier": "bert-base-uncased", "path": str(bert.resolve())},
-        "vivit": {"identifier": "google/vivit-b-16x2-kinetics400", "path": str(vivit.resolve())},
-        "clip_text_image": {"identifier": "RN101/openai", "path": str(clip_ti.resolve())},
-        "clip_text_video": {"identifier": "ViT-B-32/openai", "path": str(clip_tv.resolve())},
-        "resnet101_weights": {"identifier": "IMAGENET1K_V2", "path": str(resnet.resolve())},
-    }
-    manifest_path = MANIFEST_ROOT / "bert_clip.json"
-    with manifest_path.open("w", encoding="utf-8") as handle:
-        json.dump(manifest, handle, ensure_ascii=False, indent=2)
-    print(f"模型下载完成，清单：{manifest_path}")
+    print("BERT + CLIP 模型及共享视觉骨干下载完成：")
+    for path in (bert, clip, vivit, resnet):
+        print(f"  {path.resolve()}")
 
 
 if __name__ == "__main__":

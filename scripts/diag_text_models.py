@@ -91,8 +91,8 @@ def probe(label: str, model_path: Path, sentences: list[str]) -> None:
 
 def main() -> None:
     candidates = [
-        ("xlm-roberta-large(facebookai)", MODELS_ROOT / "FacebookAI-xlm-roberta-large"),
-        ("xlm-roberta-base", MODELS_ROOT / "FacebookAI-xlm-roberta-base"),
+        ("xlm-roberta-large(facebookai)", MODELS_ROOT / "xlm-roberta-large-facebookai"),
+        ("xlm-roberta-base", MODELS_ROOT / "xlm-roberta-base"),
         ("bert-base-multilingual-cased", MODELS_ROOT / "bert-base-multilingual-cased"),
         ("bert-base-chinese", MODELS_ROOT / "bert-base-chinese"),
     ]

@@ -21,7 +21,7 @@ from pathlib import Path
 import torch
 from tqdm import tqdm
 
-from utils.config import load_config, load_model_manifest
+from utils.config import load_config, load_model_paths
 from data.actor_dataset import load_actor_repository
 from features.cache import FEATURE_KEYS, FeatureCacheStore
 from models.hmm import HMMSemanticEncoder
@@ -63,9 +63,9 @@ def main() -> None:
         if isinstance(section, dict):
             section["trainable"] = False
             section["gradient_checkpointing"] = False
-    manifest = load_model_manifest(encode_config)
+    model_paths = load_model_paths(encode_config)
     actors = load_actor_repository(encode_config, verify_images=False)
-    encoder = HMMSemanticEncoder(encode_config, manifest).to(device)
+    encoder = HMMSemanticEncoder(encode_config, model_paths).to(device)
     encoder.eval()
 
     missing = [actor_id for actor_id in args.actor_ids if actor_id not in actors]

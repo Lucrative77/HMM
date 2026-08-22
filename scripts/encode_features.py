@@ -9,7 +9,7 @@ from pathlib import Path
 import torch
 from tqdm import tqdm
 
-from utils.config import apply_path_overrides, load_config, load_model_manifest, save_json
+from utils.config import apply_path_overrides, load_config, load_model_paths, save_json
 from data.actor_dataset import load_actor_repository
 from features.cache import FeatureCacheStore
 from models.hmm import HMMSemanticEncoder
@@ -70,9 +70,9 @@ def main() -> None:
         if isinstance(section, dict):
             section["trainable"] = False
             section["gradient_checkpointing"] = False
-    manifest = load_model_manifest(encode_config)
+    model_paths = load_model_paths(encode_config)
     actors = load_actor_repository(encode_config, verify_images=bool(args.verify_images))
-    encoder = HMMSemanticEncoder(encode_config, manifest).to(device)
+    encoder = HMMSemanticEncoder(encode_config, model_paths).to(device)
     encoder.eval()
     cache_format = str(config["features"].get("format", "hmm_raw_modal_features_v1"))
     store = FeatureCacheStore(cache_dir, expected_format=cache_format)

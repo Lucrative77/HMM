@@ -6,7 +6,7 @@ from pathlib import Path
 
 import torch
 
-from utils.config import apply_path_overrides, load_config, load_model_manifest, save_json
+from utils.config import apply_path_overrides, load_config, load_model_paths, save_json
 from data.actor_dataset import load_actor_repository
 from data.graph_loader import load_graphs
 from data.pair_dataset import load_pair_splits
@@ -50,7 +50,7 @@ def main() -> None:
     target = config["project"]["target_platform"]
     splits = load_pair_splits(config, actors.ids(source), actors.ids(target))
     graphs = load_graphs(config, actors)
-    model = HMMModel(config, load_model_manifest(config), graphs).cuda()
+    model = HMMModel(config, load_model_paths(config), graphs).cuda()
     load_checkpoint(checkpoint, model)
     batch_size = int(config["evaluation"]["actor_batch_size"])
 

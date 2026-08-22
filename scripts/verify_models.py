@@ -10,7 +10,7 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
-from utils.config import load_config, load_model_manifest, save_json
+from utils.config import load_config, load_model_paths, save_json
 from models.clip_fusion import CLIPFusionEncoder
 from models.image_encoder import ImageEncoder
 from models.text_encoder import TextEncoder
@@ -40,28 +40,28 @@ def main() -> None:
     os.environ["HF_HUB_OFFLINE"] = "1"
     os.environ["TRANSFORMERS_OFFLINE"] = "1"
     config = load_config(args.config)
-    manifest = load_model_manifest(config)
+    model_paths = load_model_paths(config)
     model_config = config["models"]
     inventory: dict[str, dict[str, object]] = {}
 
     text = TextEncoder(
-        manifest["bert"]["path"],
+        model_paths["bert"]["path"],
         max_length=int(model_config["bert"]["max_length"]),
         trainable=False,
     )
     inventory["text"] = {
-        "name": manifest["bert"]["identifier"],
-        "path": manifest["bert"]["path"],
+        "name": model_paths["bert"]["identifier"],
+        "path": model_paths["bert"]["path"],
         "output_dim": text.output_dim,
         "parameters": _parameter_count(text),
     }
     del text
     gc.collect()
 
-    video = VideoEncoder(manifest["vivit"]["path"], trainable=False)
+    video = VideoEncoder(model_paths["vivit"]["path"], trainable=False)
     inventory["video"] = {
-        "name": manifest["vivit"]["identifier"],
-        "path": manifest["vivit"]["path"],
+        "name": model_paths["vivit"]["identifier"],
+        "path": model_paths["vivit"]["path"],
         "output_dim": video.output_dim,
         "num_frames": video.required_frames,
         "parameters": _parameter_count(video),
@@ -72,12 +72,12 @@ def main() -> None:
     for key in ("clip_text_image", "clip_text_video"):
         branch = CLIPFusionEncoder(
             model_config[key]["architecture"],
-            manifest[key]["path"],
+            model_paths[key]["path"],
             trainable=False,
         )
-        checkpoint = Path(manifest[key]["path"])
+        checkpoint = Path(model_paths[key]["path"])
         inventory[key] = {
-            "name": manifest[key]["identifier"],
+            "name": model_paths[key]["identifier"],
             "path": str(checkpoint),
             "bytes": checkpoint.stat().st_size,
             "output_dim": branch.output_dim,
@@ -86,11 +86,11 @@ def main() -> None:
         del branch
         gc.collect()
 
-    image = ImageEncoder(manifest["resnet101_weights"]["path"], trainable=False)
-    checkpoint = Path(manifest["resnet101_weights"]["path"])
+    image = ImageEncoder(model_paths["resnet101_weights"]["path"], trainable=False)
+    checkpoint = Path(model_paths["resnet101_weights"]["path"])
     inventory["image"] = {
         "name": "resnet101",
-        "weights": manifest["resnet101_weights"]["identifier"],
+        "weights": model_paths["resnet101_weights"]["identifier"],
         "path": str(checkpoint),
         "bytes": checkpoint.stat().st_size,
         "output_dim": image.output_dim,
@@ -102,7 +102,7 @@ def main() -> None:
     target = _output_path(args.output)
     payload = {
         "verified_offline": True,
-        "manifest": str(Path(config["models"]["manifest_path"])),
+        "models_root": str(Path(config["models"]["root"])),
         "backbones": inventory,
     }
     save_json(payload, target)

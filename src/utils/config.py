@@ -82,7 +82,9 @@ def load_config(
     if not _is_relative_to(resolved_output_root, project_root):
         raise ValueError(f"项目产物必须位于 HMM 目录内: {resolved_output_root}")
 
-    manifest = _resolve_from(project_root, config["models"]["manifest_path"])
+    models_root = _resolve_from(project_root, config["models"].get("root", "../Models"))
+    if models_root != MODELS_ROOT.resolve():
+        raise ValueError(f"网络模型根目录必须为 UIL/Models: {models_root}")
     node2vec_dir = _resolve_from(project_root, config["paths"]["node2vec_dir"])
     features = config.setdefault("features", {})
     if "enabled" not in features:
@@ -104,7 +106,7 @@ def load_config(
     config["_project_root"] = str(project_root)
     config["project"]["data_root"] = str(data_root)
     config["project"]["output_root"] = str(resolved_output_root)
-    config["models"]["manifest_path"] = str(manifest)
+    config["models"]["root"] = str(models_root)
     config["paths"]["node2vec_dir"] = str(node2vec_dir)
     _validate_mode(config)
     return config
@@ -133,38 +135,64 @@ def data_path(config: Mapping[str, Any], key: str) -> Path:
     return candidate
 
 
-def load_model_manifest(config: Mapping[str, Any]) -> dict[str, Any]:
-    manifest_path = Path(config["models"]["manifest_path"])
-    if not manifest_path.is_file():
-        raise FileNotFoundError(
-            f"模型清单不存在: {manifest_path}。请先运行 scripts/download_models.py"
-        )
-    with manifest_path.open("r", encoding="utf-8") as handle:
-        manifest = json.load(handle)
+def load_model_paths(config: Mapping[str, Any]) -> dict[str, Any]:
+    """从 YAML 中解析并验证本地模型路径，不再依赖额外清单文件。"""
+
     mode = str(config["project"]["mode"])
     if mode == "xlmr_mclip":
         required = {
             "xlmr",
-            "xlmr_large",
             "mclip",
             "vivit",
             "clip_text_image",
             "clip_text_video",
-            "resnet101_weights",
+            "resnet",
         }
     else:
-        required = {"bert", "vivit", "clip_text_image", "clip_text_video", "resnet101_weights"}
-    missing = sorted(required - set(manifest))
+        required = {"bert", "vivit", "clip_text_image", "clip_text_video", "resnet"}
+    models = config["models"]
+    missing = sorted(required - set(models))
     if missing:
-        raise ValueError(f"模型清单缺少条目: {missing}")
+        raise ValueError(f"配置文件的 models 缺少条目: {missing}")
+
+    models_root = Path(models["root"]).resolve()
+    resolved: dict[str, Any] = {}
     for key in required:
-        model_path = Path(manifest[key]["path"]).expanduser().resolve()
+        entry = models[key]
+        if not isinstance(entry, Mapping) or "path" not in entry:
+            raise ValueError(f"models.{key} 必须提供 path")
+        model_path = _resolve_from(models_root, entry["path"])
         if not model_path.exists():
-            raise FileNotFoundError(f"模型清单条目 {key} 不存在: {model_path}")
-        if not _is_relative_to(model_path, MODELS_ROOT.resolve()):
+            raise FileNotFoundError(f"模型路径不存在 models.{key}: {model_path}")
+        if not _is_relative_to(model_path, models_root):
             raise ValueError(f"网络模型必须位于 UIL/Models: {model_path}")
-        manifest[key]["path"] = str(model_path)
-    return manifest
+        resolved[key] = deepcopy(dict(entry))
+        resolved[key]["path"] = str(model_path)
+        if "identifier" not in resolved[key]:
+            if "architecture" in entry:
+                pretrained = entry.get("pretrained") or entry.get("weights")
+                resolved[key]["identifier"] = (
+                    f"{entry['architecture']}/{pretrained}" if pretrained else str(entry["architecture"])
+                )
+
+    if mode == "xlmr_mclip":
+        backbone_value = models["mclip"].get("text_backbone_path")
+        if not backbone_value:
+            raise ValueError("models.mclip 必须提供 text_backbone_path")
+        backbone_path = _resolve_from(models_root, backbone_value)
+        if not backbone_path.exists():
+            raise FileNotFoundError(f"M-CLIP 文本骨干不存在: {backbone_path}")
+        if not _is_relative_to(backbone_path, models_root):
+            raise ValueError(f"网络模型必须位于 UIL/Models: {backbone_path}")
+        resolved["xlmr_large"] = {
+            "identifier": "FacebookAI/xlm-roberta-large",
+            "path": str(backbone_path),
+        }
+
+    # HMMModel 沿用明确的权重键名，YAML 中仍保持 resnet 模型的自然命名。
+    if "resnet" in resolved:
+        resolved["resnet101_weights"] = resolved.pop("resnet")
+    return resolved
 
 
 def create_run_directory(config: Mapping[str, Any], run_id: str | None = None) -> Path:

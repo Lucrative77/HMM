@@ -13,7 +13,7 @@ from utils.config import (
     apply_path_overrides,
     create_run_directory,
     load_config,
-    load_model_manifest,
+    load_model_paths,
     save_json,
     save_yaml,
     serializable_config,
@@ -211,9 +211,9 @@ def main() -> None:
     assert_no_pair_leakage(splits)
     prepare_node2vec(config, graphs)
 
-    manifest = load_model_manifest(config)
-    model = HMMModel(config, manifest, graphs)
-    logger.info("model_manifest=%s", manifest)
+    model_paths = load_model_paths(config)
+    model = HMMModel(config, model_paths, graphs)
+    logger.info("model_paths=%s", model_paths)
     logger.info("encoder_trainability=%s", model.freeze_report())
     logger.info("node2vec=%s", config["graph"]["node2vec"])
     logger.info("lambda_adv=%s", config["training"]["lambda_adv"])

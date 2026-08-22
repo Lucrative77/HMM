@@ -21,7 +21,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from utils.config import apply_path_overrides, load_config, load_model_manifest
+from utils.config import apply_path_overrides, load_config, load_model_paths
 from data.actor_dataset import load_actor_repository
 from data.graph_loader import load_graphs
 from data.pair_dataset import load_pair_splits
@@ -68,8 +68,8 @@ def main() -> None:
             bool(config["graph"].get("use_edge_weight", False)),
         )
 
-    manifest = load_model_manifest(config)
-    model = HMMModel(config, manifest, graphs).to(device)
+    model_paths = load_model_paths(config)
+    model = HMMModel(config, model_paths, graphs).to(device)
     print(f"加载 checkpoint: {args.checkpoint}")
     load_checkpoint(args.checkpoint, model)
     model.eval()

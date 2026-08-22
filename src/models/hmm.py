@@ -53,7 +53,7 @@ class ActorEncodingStats:
 
 
 class HMMSemanticEncoder(nn.Module):
-    def __init__(self, config: Mapping[str, Any], manifest: Mapping[str, Any]) -> None:
+    def __init__(self, config: Mapping[str, Any], model_paths: Mapping[str, Any]) -> None:
         super().__init__()
         self.config = config
         self.feature_cache_enabled = bool(config.get("features", {}).get("enabled", False))
@@ -82,7 +82,7 @@ class HMMSemanticEncoder(nn.Module):
             mode = str(config["project"]["mode"])
             if mode == "xlmr_mclip":
                 text_encoder = TextEncoder(
-                    manifest["xlmr"]["path"],
+                    model_paths["xlmr"]["path"],
                     max_length=int(models["xlmr"]["max_length"]),
                     window_stride=int(models["xlmr"].get("window_stride", 384)),
                     trainable=bool(models["xlmr"]["trainable"]),
@@ -90,15 +90,15 @@ class HMMSemanticEncoder(nn.Module):
                     pooling=str(models["xlmr"].get("pooling", "cls")),
                 )
                 mclip_tower = MCLIPTextTower(
-                    manifest["mclip"]["path"],
-                    manifest["xlmr_large"]["path"],
+                    model_paths["mclip"]["path"],
+                    model_paths["xlmr_large"]["path"],
                     trainable=bool(models["mclip"]["trainable"]),
                     gradient_checkpointing=bool(models["mclip"].get("gradient_checkpointing", False)),
                 )
                 clip_text_image = MCLIPFusionEncoder(
                     mclip_tower,
                     models["clip_text_image"]["architecture"],
-                    manifest["clip_text_image"]["path"],
+                    model_paths["clip_text_image"]["path"],
                     trainable=bool(models["clip_text_image"]["trainable"]),
                     gradient_checkpointing=bool(
                         models["clip_text_image"].get("gradient_checkpointing", False)
@@ -110,7 +110,7 @@ class HMMSemanticEncoder(nn.Module):
                 clip_text_video = clip_text_image
             else:
                 text_encoder = TextEncoder(
-                    manifest["bert"]["path"],
+                    model_paths["bert"]["path"],
                     max_length=int(models["bert"]["max_length"]),
                     window_stride=int(models["bert"].get("window_stride", 384)),
                     trainable=bool(models["bert"]["trainable"]),
@@ -118,7 +118,7 @@ class HMMSemanticEncoder(nn.Module):
                 )
                 clip_text_image = CLIPFusionEncoder(
                     models["clip_text_image"]["architecture"],
-                    manifest["clip_text_image"]["path"],
+                    model_paths["clip_text_image"]["path"],
                     trainable=bool(models["clip_text_image"]["trainable"]),
                     gradient_checkpointing=bool(
                         models["clip_text_image"].get("gradient_checkpointing", False)
@@ -127,7 +127,7 @@ class HMMSemanticEncoder(nn.Module):
                 )
                 clip_text_video = CLIPFusionEncoder(
                     models["clip_text_video"]["architecture"],
-                    manifest["clip_text_video"]["path"],
+                    model_paths["clip_text_video"]["path"],
                     trainable=bool(models["clip_text_video"]["trainable"]),
                     gradient_checkpointing=bool(
                         models["clip_text_video"].get("gradient_checkpointing", False)
@@ -136,11 +136,11 @@ class HMMSemanticEncoder(nn.Module):
                 )
             self.text_encoder = text_encoder
             self.image_encoder = ImageEncoder(
-                manifest["resnet101_weights"]["path"],
+                model_paths["resnet101_weights"]["path"],
                 trainable=bool(models["resnet"]["trainable"]),
             )
             self.video_encoder = VideoEncoder(
-                manifest["vivit"]["path"],
+                model_paths["vivit"]["path"],
                 trainable=bool(models["vivit"]["trainable"]),
                 gradient_checkpointing=bool(models["vivit"].get("gradient_checkpointing", False)),
                 pooling=str(models["vivit"].get("pooling", "cls")),
@@ -377,12 +377,12 @@ class HMMModel(nn.Module):
     def __init__(
         self,
         config: Mapping[str, Any],
-        manifest: Mapping[str, Any],
+        model_paths: Mapping[str, Any],
         graphs: Mapping[str, PlatformGraph],
     ) -> None:
         super().__init__()
         self.config = config
-        self.semantic_encoder = HMMSemanticEncoder(config, manifest)
+        self.semantic_encoder = HMMSemanticEncoder(config, model_paths)
         node2vec_root = Path(config["paths"]["node2vec_dir"])
         node2vec_paths = {platform: node2vec_root / f"{platform}.npz" for platform in graphs}
         self.graph_encoder = GraphEncoder(

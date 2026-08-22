@@ -55,9 +55,10 @@ preprocessing:
   max_tuples_per_user: 64
 
 models:
-  manifest_path: ../Models/manifests/xlmr_mclip.json
+  root: ../Models
   xlmr:
     identifier: FacebookAI/xlm-roberta-base
+    path: xlm-roberta-base
     max_length: 512
     window_stride: 384
     pooling: cls
@@ -65,26 +66,32 @@ models:
     gradient_checkpointing: false
   mclip:
     identifier: M-CLIP/XLM-Roberta-Large-Vit-B-32
+    path: M-CLIP-XLM-Roberta-Large-Vit-B-32
+    text_backbone_path: xlm-roberta-large-facebookai
     text_window_stride: 384
     trainable: false
     gradient_checkpointing: false
   resnet:
     architecture: resnet101
     weights: IMAGENET1K_V2
+    path: resnet101-imagenet1k-v2/resnet101-cd907fc2.pth
     trainable: false
   vivit:
     identifier: google/vivit-b-16x2-kinetics400
+    path: vivit-b-16x2-kinetics400
     pooling: cls
     trainable: false
     gradient_checkpointing: false
   clip_text_image:
     architecture: ViT-B-32
     pretrained: openai
+    path: openclip-vit-b-32-openai/ViT-B-32.pt
     trainable: false
     gradient_checkpointing: false
   clip_text_video:
     architecture: ViT-B-32
     pretrained: openai
+    path: openclip-vit-b-32-openai/ViT-B-32.pt
     trainable: false
     gradient_checkpointing: false
 

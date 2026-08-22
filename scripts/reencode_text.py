@@ -10,12 +10,12 @@
   方法二 XLM-R+M-CLIP（模型族 = xlm-roberta-base 单模态文本塔 + M-CLIP 跨模态塔；
   跨语言场景文本用 XLM-R 编码；bert-base-multilingual-cased 编码的旧缓存需重写）：
     python scripts/reencode_text.py --config 'configs/xlm-r&m-clip.yaml' \
-        --text-model-path /public/home/robertchen/tlx20254227039/UIL/Models/FacebookAI-xlm-roberta-base \
+        --text-model-path /public/home/robertchen/tlx20254227039/UIL/Models/xlm-roberta-base \
         --whiten
 
   先小规模验证新文本特征质量（不写缓存）：
     python scripts/reencode_text.py --config 'configs/xlm-r&m-clip.yaml' \
-        --text-model-path /public/home/robertchen/tlx20254227039/UIL/Models/FacebookAI-xlm-roberta-base \
+        --text-model-path /public/home/robertchen/tlx20254227039/UIL/Models/xlm-roberta-base \
         --dry-run --limit 8
 
 输出：

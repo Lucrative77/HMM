@@ -55,9 +55,10 @@ preprocessing:
   max_tuples_per_user: 64
 
 models:
-  manifest_path: ../Models/manifests/bert_clip.json
+  root: ../Models
   bert:
     identifier: bert-base-uncased
+    path: bert-base-uncased
     pooling: pooler_then_cls
     max_length: 512
     window_stride: 384
@@ -66,21 +67,25 @@ models:
   resnet:
     architecture: resnet101
     weights: IMAGENET1K_V2
+    path: resnet101-imagenet1k-v2/resnet101-cd907fc2.pth
     trainable: false
   vivit:
     identifier: google/vivit-b-16x2-kinetics400
+    path: vivit-b-16x2-kinetics400
     pooling: cls
     trainable: false
     gradient_checkpointing: false
   clip_text_image:
-    architecture: RN101
+    architecture: ViT-B-32
     pretrained: openai
+    path: openclip-vit-b-32-openai/ViT-B-32.pt
     text_window_stride: 64
     trainable: false
     gradient_checkpointing: false
   clip_text_video:
     architecture: ViT-B-32
     pretrained: openai
+    path: openclip-vit-b-32-openai/ViT-B-32.pt
     text_window_stride: 64
     trainable: false
     gradient_checkpointing: false
