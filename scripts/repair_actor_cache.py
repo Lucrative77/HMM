@@ -53,11 +53,18 @@ def main() -> None:
     encode_config = deepcopy(config)
     encode_config.setdefault("features", {})["enabled"] = False
     mode = str(config["project"]["mode"])
-    frozen_sections = (
-        ("xlmr", "mclip", "resnet", "vivit", "clip_text_image", "clip_text_video")
-        if mode == "xlmr_mclip"
-        else ("bert", "resnet", "vivit", "clip_text_image", "clip_text_video")
-    )
+    if mode in {"xlmr_mclip", "mbert_mclip"}:
+        text_model_key = "xlmr" if mode == "xlmr_mclip" else "bert"
+        frozen_sections = (
+            text_model_key,
+            "mclip",
+            "resnet",
+            "vivit",
+            "clip_text_image",
+            "clip_text_video",
+        )
+    else:
+        frozen_sections = ("bert", "resnet", "vivit", "clip_text_image", "clip_text_video")
     for section_name in frozen_sections:
         section = encode_config["models"].get(section_name)
         if isinstance(section, dict):

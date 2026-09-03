@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""下载 XLM-R + M-CLIP 配置所需模型。
+"""下载 XLM-R + M-CLIP 与 mBERT + M-CLIP 配置所需共享模型。
 
 文本单模态：FacebookAI/xlm-roberta-base
 文本塔：M-CLIP/XLM-Roberta-Large-Vit-B-32（XLM-R-Large + LinearTransformation）

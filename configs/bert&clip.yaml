@@ -12,7 +12,7 @@ project:
 
 features:
   enabled: true
-  format: hmm_raw_modal_features_v2_bert_clip
+  format: hmm_raw_modal_features_v3_texts_bert_clip
   cache_dir: "processed/bert&clip/features"
   dtype: float16
 
@@ -31,8 +31,7 @@ fields:
     id: actor_id
     name: name
     platform: platform
-    introduction: intro
-    awards: awards
+    texts: texts
     images: images
     videos: videos
   edge:

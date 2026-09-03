@@ -5,14 +5,19 @@
 ```text
 UIL/
 ├── Dataset/                              # 原始数据集，只读
-├── Models/                               # 本项目使用的四个主模型
+│   ├── douban/{actors.jsonl,edges.jsonl,images/,video_frames/}
+│   ├── imdb/{actors.jsonl,edges.jsonl,images/,video_frames/}
+│   └── pairs/{train.jsonl,val.jsonl,test.jsonl,groundtruth.jsonl}
+├── Models/                               # 本项目使用的五个主模型
 │   ├── bert-base-uncased/                # BERT
+│   ├── bert-base-multilingual-cased/     # multilingual BERT
 │   ├── openclip-vit-b-32-openai/         # CLIP
-│   ├── xlm-roberta-base/                 # XLM-R
+│   ├── xlm-roberta-base/                 # XLM-R（本项目中的 xlm-r）
 │   └── M-CLIP-XLM-Roberta-Large-Vit-B-32/ # M-CLIP
 └── HMM/
     ├── configs/
     │   ├── bert&clip.yaml
+    │   ├── bert-base-multilingual-cased&m-clip.yaml
     │   └── xlm-r&m-clip.yaml
     ├── scripts/                           # 环境、编码、训练与评估入口
     ├── src/
@@ -27,7 +32,7 @@ UIL/
     └── outputs/                           # checkpoint、结果和日志
 ```
 
-两个 YAML 直接配置 `Models/` 下的具体路径，不使用额外模型清单。ResNet-101、ViViT 和 XLM-R Large 是现有 HMM 实现的辅助骨干，不计入上述四个主模型。配置文件名含 `&`，Shell 中必须加引号。
+三份 YAML 直接配置 `Models/` 下的具体路径，不使用额外模型清单。演员文本从 `actors.jsonl` 的 `texts` 数组读取；`videos` 中的路径按 `clip_*/frame_*` 读取。ResNet-101、ViViT 和 XLM-R Large 是现有 HMM 实现的辅助骨干。配置文件名含 `&`，Shell 中必须加引号。
 
 ## 服务器运行
 
@@ -50,11 +55,10 @@ python scripts/download_models.py
 python scripts/download_models_crosslingual.py
 ```
 
-### 2. 申请 V100 GPU 并进入环境
+### 2. 申请 GPU 并进入环境
 
 ```bash
-srun -N 1 -n 1 -c 6 -p batch \
-  --gres=gpu:TeslaV100-SXM2-32GB:1 --pty /bin/bash
+srun -N 1 -n 1 -c 6 -p batch --gres=gpu:1 --pty /bin/bash
 cd /public/home/robertchen/tlx20254227039/UIL/HMM
 source /public/home/robertchen/anaconda3/etc/profile.d/conda.sh
 conda activate hmm-uil
@@ -70,7 +74,7 @@ DATASET_ROOT=/public/home/robertchen/tlx20254227039/UIL/Dataset
 
 python scripts/inspect_data.py --config "${CONFIG}" --dataset-root "${DATASET_ROOT}" --output-dir 'outputs/bert&clip/preflight/results'
 python scripts/encode_features.py --config "${CONFIG}" --dataset-root "${DATASET_ROOT}" --device cuda
-bash scripts/run_hmm.sh "${CONFIG}" "${DATASET_ROOT}" bert_clip_v100
+bash scripts/run_hmm.sh "${CONFIG}" "${DATASET_ROOT}"
 ```
 
 ### 4. XLM-R + M-CLIP
@@ -81,5 +85,16 @@ DATASET_ROOT=/public/home/robertchen/tlx20254227039/UIL/Dataset
 
 python scripts/inspect_data.py --config "${CONFIG}" --dataset-root "${DATASET_ROOT}" --output-dir 'outputs/xlm-r&m-clip/preflight/results'
 python scripts/encode_features.py --config "${CONFIG}" --dataset-root "${DATASET_ROOT}" --device cuda
-bash scripts/run_hmm.sh "${CONFIG}" "${DATASET_ROOT}" xlmr_mclip_v100
+bash scripts/run_hmm.sh "${CONFIG}" "${DATASET_ROOT}"
+```
+
+### 5. bert-base-multilingual-cased + M-CLIP
+
+```bash
+CONFIG='configs/bert-base-multilingual-cased&m-clip.yaml'
+DATASET_ROOT=/public/home/robertchen/tlx20254227039/UIL/Dataset
+
+python scripts/inspect_data.py --config "${CONFIG}" --dataset-root "${DATASET_ROOT}" --output-dir 'outputs/bert-base-multilingual-cased&m-clip/preflight/results'
+python scripts/encode_features.py --config "${CONFIG}" --dataset-root "${DATASET_ROOT}" --device cuda
+bash scripts/run_hmm.sh "${CONFIG}" "${DATASET_ROOT}"
 ```

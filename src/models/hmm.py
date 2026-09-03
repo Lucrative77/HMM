@@ -80,14 +80,18 @@ class HMMSemanticEncoder(nn.Module):
             clip_tv_dim = int(dimensions["clip_text_video"])
         else:
             mode = str(config["project"]["mode"])
-            if mode == "xlmr_mclip":
+            if mode in {"xlmr_mclip", "mbert_mclip"}:
+                text_model_key = "xlmr" if mode == "xlmr_mclip" else "bert"
+                text_model_config = models[text_model_key]
                 text_encoder = TextEncoder(
-                    model_paths["xlmr"]["path"],
-                    max_length=int(models["xlmr"]["max_length"]),
-                    window_stride=int(models["xlmr"].get("window_stride", 384)),
-                    trainable=bool(models["xlmr"]["trainable"]),
-                    gradient_checkpointing=bool(models["xlmr"].get("gradient_checkpointing", False)),
-                    pooling=str(models["xlmr"].get("pooling", "cls")),
+                    model_paths[text_model_key]["path"],
+                    max_length=int(text_model_config["max_length"]),
+                    window_stride=int(text_model_config.get("window_stride", 384)),
+                    trainable=bool(text_model_config["trainable"]),
+                    gradient_checkpointing=bool(
+                        text_model_config.get("gradient_checkpointing", False)
+                    ),
+                    pooling=str(text_model_config.get("pooling", "cls")),
                 )
                 mclip_tower = MCLIPTextTower(
                     model_paths["mclip"]["path"],
@@ -456,10 +460,11 @@ class HMMModel(nn.Module):
                 "clip_vit_b32_trainable": False,
             }
         mode = str(self.config["project"]["mode"])
-        if mode == "xlmr_mclip":
+        if mode in {"xlmr_mclip", "mbert_mclip"}:
+            text_key = "xlmr_trainable" if mode == "xlmr_mclip" else "bert_trainable"
             return {
                 "feature_cache_enabled": False,
-                "xlmr_trainable": bool(self.semantic_encoder.text_encoder.trainable),
+                text_key: bool(self.semantic_encoder.text_encoder.trainable),
                 "resnet101_trainable": bool(self.semantic_encoder.image_encoder.trainable),
                 "vivit_trainable": bool(self.semantic_encoder.video_encoder.trainable),
                 "mclip_text_trainable": bool(

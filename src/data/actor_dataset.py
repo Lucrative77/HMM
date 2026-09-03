@@ -99,14 +99,28 @@ def load_rgb_image(path: Path) -> Image.Image | None:
         return None
 
 
-def _normalize_awards(value: object, source: Path, line_number: int) -> tuple[str, ...]:
+def _normalize_text_sequence(
+    value: object,
+    source: Path,
+    line_number: int,
+    field_name: str,
+) -> tuple[str, ...]:
     if value is None:
         return ()
     if isinstance(value, str):
         return (value.strip(),) if value.strip() else ()
-    if not isinstance(value, Sequence):
-        raise ValueError(f"{source}:{line_number} awards 必须是字符串或数组")
-    return tuple(str(item).strip() for item in value if item is not None and str(item).strip())
+    if isinstance(value, (str, bytes)) or not isinstance(value, Sequence):
+        raise ValueError(f"{source}:{line_number} {field_name} 必须是字符串或数组")
+    normalized: list[str] = []
+    for item in value:
+        if item is None:
+            continue
+        if not isinstance(item, str):
+            raise ValueError(f"{source}:{line_number} {field_name} 数组元素必须是字符串")
+        text = item.strip()
+        if text:
+            normalized.append(text)
+    return tuple(normalized)
 
 
 def build_text_units(
@@ -117,22 +131,31 @@ def build_text_units(
     source: Path,
     line_number: int,
 ) -> tuple[tuple[str, ...], int]:
-    introduction = raw.get(fields.get("introduction", "intro"), "")
-    awards = raw.get(fields.get("awards", "awards"))
-    if (not introduction and awards is None) and "text" in raw:
-        text = raw["text"]
-        if isinstance(text, str):
-            introduction = text
-        elif isinstance(text, Mapping):
-            introduction = text.get("introduction", text.get("intro", ""))
-            awards = text.get("awards")
-        elif text is not None:
-            raise ValueError(f"{source}:{line_number} text 必须是字符串或对象")
-    units: list[str] = []
-    if introduction is not None and str(introduction).strip():
-        units.append(str(introduction).strip())
-    units.extend(_normalize_awards(awards, source, line_number))
+    texts_field = fields.get("texts", "texts")
+    if texts_field in raw:
+        units = list(
+            _normalize_text_sequence(raw.get(texts_field), source, line_number, texts_field)
+        )
+    else:
+        # 兼容旧数据：intro + awards，或 text 字符串/对象。
+        introduction = raw.get(fields.get("introduction", "intro"), "")
+        awards = raw.get(fields.get("awards", "awards"))
+        if (not introduction and awards is None) and "text" in raw:
+            text = raw["text"]
+            if isinstance(text, str):
+                introduction = text
+            elif isinstance(text, Mapping):
+                introduction = text.get("introduction", text.get("intro", ""))
+                awards = text.get("awards")
+            elif text is not None:
+                raise ValueError(f"{source}:{line_number} text 必须是字符串或对象")
+        units = list(
+            _normalize_text_sequence(introduction, source, line_number, "intro")
+        )
+        units.extend(_normalize_text_sequence(awards, source, line_number, "awards"))
     if limit is None or limit <= 0 or len(units) <= limit:
+        return tuple(units), 0
+    if overflow == "preserve":
         return tuple(units), 0
     if overflow != "truncate":
         raise ValueError(f"不支持的文本超限策略: {overflow}")

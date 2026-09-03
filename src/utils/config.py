@@ -11,6 +11,7 @@ import yaml
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 UIL_ROOT = PROJECT_ROOT.parent
 MODELS_ROOT = UIL_ROOT / "Models"
+MCLIP_MODES = frozenset({"xlmr_mclip", "mbert_mclip"})
 
 
 def _is_relative_to(path: Path, parent: Path) -> bool:
@@ -52,6 +53,13 @@ def _validate_mode(config: Mapping[str, Any]) -> None:
             raise ValueError("xlmr_mclip 模式必须在 models 中提供 xlmr 配置")
         if "mclip" not in config.get("models", {}):
             raise ValueError("xlmr_mclip 模式必须在 models 中提供 mclip 配置")
+    elif mode == "mbert_mclip":
+        if config["project"]["model_label"] != "HMM-mBERT-M-CLIP":
+            raise ValueError("mbert_mclip 模式的 model_label 必须为 HMM-mBERT-M-CLIP")
+        if "bert" not in config.get("models", {}):
+            raise ValueError("mbert_mclip 模式必须在 models 中提供 bert 配置")
+        if "mclip" not in config.get("models", {}):
+            raise ValueError("mbert_mclip 模式必须在 models 中提供 mclip 配置")
     else:
         raise ValueError(f"不支持的实验模式: {mode}")
 
@@ -139,15 +147,15 @@ def load_model_paths(config: Mapping[str, Any]) -> dict[str, Any]:
     """从 YAML 中解析并验证本地模型路径，不再依赖额外清单文件。"""
 
     mode = str(config["project"]["mode"])
-    if mode == "xlmr_mclip":
+    if mode in MCLIP_MODES:
         required = {
-            "xlmr",
             "mclip",
             "vivit",
             "clip_text_image",
             "clip_text_video",
             "resnet",
         }
+        required.add("xlmr" if mode == "xlmr_mclip" else "bert")
     else:
         required = {"bert", "vivit", "clip_text_image", "clip_text_video", "resnet"}
     models = config["models"]
@@ -175,7 +183,7 @@ def load_model_paths(config: Mapping[str, Any]) -> dict[str, Any]:
                     f"{entry['architecture']}/{pretrained}" if pretrained else str(entry["architecture"])
                 )
 
-    if mode == "xlmr_mclip":
+    if mode in MCLIP_MODES:
         backbone_value = models["mclip"].get("text_backbone_path")
         if not backbone_value:
             raise ValueError("models.mclip 必须提供 text_backbone_path")

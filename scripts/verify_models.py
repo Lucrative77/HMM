@@ -13,6 +13,7 @@ sys.path.insert(0, str(PROJECT_ROOT / "src"))
 from utils.config import load_config, load_model_paths, save_json
 from models.clip_fusion import CLIPFusionEncoder
 from models.image_encoder import ImageEncoder
+from models.mclip_fusion import MCLIPFusionEncoder, MCLIPTextTower
 from models.text_encoder import TextEncoder
 from models.video_encoder import VideoEncoder
 
@@ -42,16 +43,18 @@ def main() -> None:
     config = load_config(args.config)
     model_paths = load_model_paths(config)
     model_config = config["models"]
+    mode = str(config["project"]["mode"])
+    text_model_key = "xlmr" if mode == "xlmr_mclip" else "bert"
     inventory: dict[str, dict[str, object]] = {}
 
     text = TextEncoder(
-        model_paths["bert"]["path"],
-        max_length=int(model_config["bert"]["max_length"]),
+        model_paths[text_model_key]["path"],
+        max_length=int(model_config[text_model_key]["max_length"]),
         trainable=False,
     )
     inventory["text"] = {
-        "name": model_paths["bert"]["identifier"],
-        "path": model_paths["bert"]["path"],
+        "name": model_paths[text_model_key]["identifier"],
+        "path": model_paths[text_model_key]["path"],
         "output_dim": text.output_dim,
         "parameters": _parameter_count(text),
     }
@@ -69,22 +72,44 @@ def main() -> None:
     del video
     gc.collect()
 
-    for key in ("clip_text_image", "clip_text_video"):
-        branch = CLIPFusionEncoder(
-            model_config[key]["architecture"],
-            model_paths[key]["path"],
+    if mode in {"xlmr_mclip", "mbert_mclip"}:
+        text_tower = MCLIPTextTower(
+            model_paths["mclip"]["path"],
+            model_paths["xlmr_large"]["path"],
             trainable=False,
         )
-        checkpoint = Path(model_paths[key]["path"])
-        inventory[key] = {
-            "name": model_paths[key]["identifier"],
-            "path": str(checkpoint),
-            "bytes": checkpoint.stat().st_size,
+        branch = MCLIPFusionEncoder(
+            text_tower,
+            model_config["clip_text_image"]["architecture"],
+            model_paths["clip_text_image"]["path"],
+            trainable=False,
+        )
+        inventory["mclip"] = {
+            "name": model_paths["mclip"]["identifier"],
+            "path": model_paths["mclip"]["path"],
+            "visual_path": model_paths["clip_text_image"]["path"],
             "output_dim": branch.output_dim,
             "parameters": _parameter_count(branch),
         }
-        del branch
+        del branch, text_tower
         gc.collect()
+    else:
+        for key in ("clip_text_image", "clip_text_video"):
+            branch = CLIPFusionEncoder(
+                model_config[key]["architecture"],
+                model_paths[key]["path"],
+                trainable=False,
+            )
+            checkpoint = Path(model_paths[key]["path"])
+            inventory[key] = {
+                "name": model_paths[key]["identifier"],
+                "path": str(checkpoint),
+                "bytes": checkpoint.stat().st_size,
+                "output_dim": branch.output_dim,
+                "parameters": _parameter_count(branch),
+            }
+            del branch
+            gc.collect()
 
     image = ImageEncoder(model_paths["resnet101_weights"]["path"], trainable=False)
     checkpoint = Path(model_paths["resnet101_weights"]["path"])

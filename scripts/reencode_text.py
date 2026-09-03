@@ -18,6 +18,11 @@
         --text-model-path /public/home/robertchen/tlx20254227039/UIL/Models/xlm-roberta-base \
         --dry-run --limit 8
 
+  方法三 multilingual BERT+M-CLIP：
+    python scripts/reencode_text.py \
+        --config 'configs/bert-base-multilingual-cased&m-clip.yaml' \
+        --text-model-path /public/home/robertchen/tlx20254227039/UIL/Models/bert-base-multilingual-cased
+
 输出：
   - 逐 actor 重写缓存文件，只替换 features.text；
   - --whiten 时先全量编码统计 BERT-whitening 变换（μ、协方差），再对全部 text 窗口

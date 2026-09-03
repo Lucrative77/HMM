@@ -17,7 +17,7 @@ MODELS_ROOT = PROJECT_ROOT.parent / "Models"
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="下载 BERT + CLIP 配置所需预训练模型")
+    parser = argparse.ArgumentParser(description="下载 BERT/mBERT + CLIP 配置所需预训练模型")
     parser.add_argument("--minimum-free-gb", type=float, default=8.0)
     parser.add_argument("--force", action="store_true")
     return parser.parse_args()
@@ -105,6 +105,12 @@ def main() -> None:
         ("config.json", "model.safetensors", "tokenizer.json", "tokenizer_config.json", "vocab.txt"),
         args.force,
     )
+    multilingual_bert = download_huggingface(
+        "google-bert/bert-base-multilingual-cased",
+        "bert-base-multilingual-cased",
+        ("config.json", "model.safetensors", "tokenizer.json", "tokenizer_config.json", "vocab.txt"),
+        args.force,
+    )
     vivit = download_huggingface(
         "google/vivit-b-16x2-kinetics400",
         "vivit-b-16x2-kinetics400",
@@ -113,8 +119,8 @@ def main() -> None:
     )
     clip = download_openclip("ViT-B-32", "openai", "openclip-vit-b-32-openai", args.force)
     resnet = download_resnet101(args.force)
-    print("BERT + CLIP 模型及共享视觉骨干下载完成：")
-    for path in (bert, clip, vivit, resnet):
+    print("BERT/mBERT + CLIP 模型及共享视觉骨干下载完成：")
+    for path in (bert, multilingual_bert, clip, vivit, resnet):
         print(f"  {path.resolve()}")
 
 
