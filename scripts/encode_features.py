@@ -18,7 +18,7 @@ from utils.reproducibility import capture_environment, seed_everything
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="离线编码 HMM 所有原始模态特征")
-    parser.add_argument("--config", default="configs/bert&clip.yaml")
+    parser.add_argument("--config", default="configs/douban-imdb/bert&clip.yaml")
     parser.add_argument("--dataset-root")
     parser.add_argument("--cache-dir")
     parser.add_argument("--source-actors")

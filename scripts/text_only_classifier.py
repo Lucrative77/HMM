@@ -21,9 +21,9 @@ from pathlib import Path
 import torch
 
 UIL = Path("/public/home/robertchen/tlx20254227039/UIL")
-PAIRS = UIL / "Dataset/pairs"
+PAIRS = UIL / "Dataset/douban-imdb/pairs"
 HMC2 = UIL / "HDI-HMC2/cache/text_features"
-HMM_CACHE = UIL / "HMM/processed/bert&clip/features/actors"
+HMM_CACHE = UIL / "HMM/processed/douban-imdb/bert&clip/features/actors"
 
 
 def load_pairs(split: str) -> list[dict]:

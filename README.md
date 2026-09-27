@@ -4,97 +4,93 @@
 
 ```text
 UIL/
-├── Dataset/                              # 原始数据集，只读
-│   ├── douban/{actors.jsonl,edges.jsonl,images/,video_frames/}
-│   ├── imdb/{actors.jsonl,edges.jsonl,images/,video_frames/}
-│   └── pairs/{train.jsonl,val.jsonl,test.jsonl,groundtruth.jsonl}
-├── Models/                               # 本项目使用的五个主模型
-│   ├── bert-base-uncased/                # BERT
-│   ├── bert-base-multilingual-cased/     # multilingual BERT
-│   ├── openclip-vit-b-32-openai/         # CLIP
-│   ├── xlm-roberta-base/                 # XLM-R（本项目中的 xlm-r）
-│   └── M-CLIP-XLM-Roberta-Large-Vit-B-32/ # M-CLIP
+├── Dataset/                              # 只读数据集
+│   ├── douban-imdb/{douban,imdb,pairs}/
+│   └── allocine-kinopoisk/{allocine,kinopoisk,pairs}/
+├── Models/                               # 共享预训练模型
 └── HMM/
     ├── configs/
-    │   ├── bert&clip.yaml
-    │   ├── bert-base-multilingual-cased&m-clip.yaml
-    │   └── xlm-r&m-clip.yaml
-    ├── scripts/                           # 环境、编码、训练与评估入口
-    ├── src/
-    │   ├── data/
-    │   ├── evaluation/
-    │   ├── features/
-    │   ├── losses/
-    │   ├── models/
-    │   ├── training/
-    │   └── utils/
-    ├── processed/                         # 生成的特征缓存与 Node2Vec
-    └── outputs/                           # checkpoint、结果和日志
+    │   ├── douban-imdb/
+    │   │   ├── bert&clip.yaml
+    │   │   ├── bert-base-multilingual-cased&m-clip.yaml
+    │   │   └── xlm-r&m-clip.yaml
+    │   └── allocine-kinopoisk/
+    │       ├── bert&clip.yaml
+    │       ├── bert-base-multilingual-cased&m-clip.yaml
+    │       └── xlm-r&m-clip.yaml
+    ├── scripts/                           # 数据检查、编码、训练和评估入口
+    ├── src/                               # HMM 核心代码
+    ├── processed/<数据集>/<配置>/         # 特征与 Node2Vec
+    └── outputs/<数据集>/<配置>/           # checkpoint、结果和日志
 ```
-
-三份 YAML 直接配置 `Models/` 下的具体路径，不使用额外模型清单。演员文本从 `actors.jsonl` 的 `texts` 数组读取；`videos` 中的路径按 `clip_*/frame_*` 读取。ResNet-101、ViViT 和 XLM-R Large 是现有 HMM 实现的辅助骨干。配置文件名含 `&`，Shell 中必须加引号。
 
 ## 服务器运行
 
-服务器项目路径：`/public/home/robertchen/tlx20254227039/UIL/HMM`。
+### 1. 环境与模型
 
-### 1. 创建环境
+在登录节点执行：
 
 ```bash
 cd /public/home/robertchen/tlx20254227039/UIL/HMM
 bash scripts/setup_env.sh
-mkdir -p processed outputs
-```
 
-如果截图中的模型尚未准备完整，在登录节点执行：
-
-```bash
 source /public/home/robertchen/anaconda3/etc/profile.d/conda.sh
-conda activate hmm-uil
+conda activate tlx-bl2
 python scripts/download_models.py
 python scripts/download_models_crosslingual.py
 ```
 
-### 2. 申请 GPU 并进入环境
+模型已经下载完整时，可以跳过两个下载命令。
+
+### 2. 申请 GPU
 
 ```bash
 srun -N 1 -n 1 -c 6 -p batch --gres=gpu:1 --pty /bin/bash
 cd /public/home/robertchen/tlx20254227039/UIL/HMM
 source /public/home/robertchen/anaconda3/etc/profile.d/conda.sh
-conda activate hmm-uil
+conda activate tlx-bl2
 nvidia-smi
 python -c 'import torch; print(torch.__version__, torch.version.cuda, torch.cuda.get_device_name(0)); assert torch.cuda.is_available()'
 ```
 
-### 3. BERT + CLIP
+### 3. 选择配置
+
+例如运行 AlloCiné–Kinopoisk 的 XLM-R + M-CLIP：
 
 ```bash
-CONFIG='configs/bert&clip.yaml'
-DATASET_ROOT=/public/home/robertchen/tlx20254227039/UIL/Dataset
-
-python scripts/inspect_data.py --config "${CONFIG}" --dataset-root "${DATASET_ROOT}" --output-dir 'outputs/bert&clip/preflight/results'
-python scripts/encode_features.py --config "${CONFIG}" --dataset-root "${DATASET_ROOT}" --device cuda
-bash scripts/run_hmm.sh "${CONFIG}" "${DATASET_ROOT}"
+CONFIG='configs/allocine-kinopoisk/xlm-r&m-clip.yaml'
 ```
 
-### 4. XLM-R + M-CLIP
+数据集目录可以替换为 `douban-imdb`，配置名可以使用以下任一名称：
 
-```bash
-CONFIG='configs/xlm-r&m-clip.yaml'
-DATASET_ROOT=/public/home/robertchen/tlx20254227039/UIL/Dataset
-
-python scripts/inspect_data.py --config "${CONFIG}" --dataset-root "${DATASET_ROOT}" --output-dir 'outputs/xlm-r&m-clip/preflight/results'
-python scripts/encode_features.py --config "${CONFIG}" --dataset-root "${DATASET_ROOT}" --device cuda
-bash scripts/run_hmm.sh "${CONFIG}" "${DATASET_ROOT}"
+```text
+bert&clip.yaml
+bert-base-multilingual-cased&m-clip.yaml
+xlm-r&m-clip.yaml
 ```
 
-### 5. bert-base-multilingual-cased + M-CLIP
+### 4. 检查、编码和训练
 
 ```bash
-CONFIG='configs/bert-base-multilingual-cased&m-clip.yaml'
-DATASET_ROOT=/public/home/robertchen/tlx20254227039/UIL/Dataset
+python scripts/inspect_data.py --config "${CONFIG}"
+python scripts/encode_features.py --config "${CONFIG}" --device cuda
+bash scripts/run_hmm.sh "${CONFIG}"
+```
 
-python scripts/inspect_data.py --config "${CONFIG}" --dataset-root "${DATASET_ROOT}" --output-dir 'outputs/bert-base-multilingual-cased&m-clip/preflight/results'
-python scripts/encode_features.py --config "${CONFIG}" --dataset-root "${DATASET_ROOT}" --device cuda
-bash scripts/run_hmm.sh "${CONFIG}" "${DATASET_ROOT}"
+训练、验证或测试文件发生变化后必须重新训练；程序会比较划分指纹并拒绝使用旧 checkpoint。
+
+训练过程使用验证集选择阈值和最佳 checkpoint，随后自动在测试集计算 Accuracy、Precision、Recall 和 F1。结果位于：
+
+```text
+outputs/<数据集>/<配置名>/checkpoint/best_model.pt
+outputs/<数据集>/<配置名>/results/
+outputs/<数据集>/<配置名>/logs/
+```
+
+仅在已有 checkpoint 尚未生成测试结果时，可单独评估：
+
+```bash
+python scripts/evaluate_hmm.py \
+  --config "${CONFIG}" \
+  --checkpoint 'outputs/allocine-kinopoisk/xlm-r&m-clip/checkpoint/best_model.pt'
 ```

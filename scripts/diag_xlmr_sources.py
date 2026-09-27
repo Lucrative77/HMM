@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""验证三个 XLM-R 权重来源中哪一个是正常可用的。
+"""验证项目使用的 XLM-R Base 权重是否正常可用。
 
 在 GPU 节点运行：
     python scripts/diag_xlmr_sources.py
@@ -59,7 +59,6 @@ def probe(label: str, model_path: Path) -> None:
 
 def main() -> None:
     probe("xlm-roberta-base", MODELS_ROOT / "xlm-roberta-base")
-    probe("xlm-roberta-large", MODELS_ROOT / "xlm-roberta-large-facebookai")
 
 
 if __name__ == "__main__":

@@ -12,7 +12,6 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import torch
@@ -52,18 +51,7 @@ def probe(label: str, model_path: Path, sentences: list[str]) -> None:
 
 
 def main() -> None:
-    xlmr_config = json.loads((MODELS_ROOT / "xlm-roberta-large-facebookai" / "config.json").read_text())
-    print(
-        "xlmr: arch=%s hidden=%d layers=%d vocab=%d max_pos=%d"
-        % (
-            xlmr_config["architectures"],
-            xlmr_config["hidden_size"],
-            xlmr_config["num_hidden_layers"],
-            xlmr_config["vocab_size"],
-            xlmr_config["max_position_embeddings"],
-        )
-    )
-    probe("xlm-roberta-large", MODELS_ROOT / "xlm-roberta-large-facebookai", SENTENCES)
+    probe("xlm-roberta-base", MODELS_ROOT / "xlm-roberta-base", SENTENCES)
     probe("bert-base-uncased", MODELS_ROOT / "bert-base-uncased", SENTENCES)
 
 

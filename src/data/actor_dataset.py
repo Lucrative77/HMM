@@ -233,12 +233,9 @@ def load_actor_file(
             invalid_images = tuple(
                 image_path for image_path in declared_images if image_path not in valid_image_set
             )
-            sampled_images = _stable_sample(
-                valid_images,
-                int(preprocessing["max_images_per_user"]),
-                seed,
-                f"{actor_id}:images",
-            )
+            max_images_value = preprocessing.get("max_images_per_user")
+            max_images = None if max_images_value is None else int(max_images_value)
+            sampled_images = _stable_sample(valid_images, max_images, seed, f"{actor_id}:images")
             declared_videos = _resolve_media_paths(
                 raw.get(fields.get("videos", "videos")),
                 dataset_root,

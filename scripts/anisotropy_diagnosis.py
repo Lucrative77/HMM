@@ -21,7 +21,7 @@ import torch
 from transformers import AutoModel, AutoTokenizer
 
 MODEL_ROOT = Path("/public/home/robertchen/tlx20254227039/UIL/Models")
-HMM_CACHE = Path("/public/home/robertchen/tlx20254227039/UIL/HMM/processed/bert&clip/features/actors")
+HMM_CACHE = Path("/public/home/robertchen/tlx20254227039/UIL/HMM/processed/douban-imdb/bert&clip/features/actors")
 
 SENTENCES = [
     # 故意混合主题，确保内容有区分度

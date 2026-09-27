@@ -7,7 +7,7 @@
 全部模态特征（text/image/video/clip），不能只靠 reencode_text.py 修补。
 
 用法（GPU 节点内，登录节点内存不够）：
-    python scripts/repair_actor_cache.py --config 'configs/xlm-r&m-clip.yaml' \
+    python scripts/repair_actor_cache.py --config 'configs/douban-imdb/xlm-r&m-clip.yaml' \
         --actor-ids douban_0914
 """
 
@@ -33,7 +33,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--config", required=True)
     parser.add_argument("--actor-ids", nargs="+", required=True, help="要修复的 actor_id 列表")
     parser.add_argument("--device", default="cuda")
-    parser.add_argument("--dataset-root", default="../Dataset")
+    parser.add_argument("--dataset-root")
     return parser.parse_args()
 
 

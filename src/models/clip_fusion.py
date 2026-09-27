@@ -4,10 +4,10 @@ from contextlib import nullcontext
 from pathlib import Path
 from typing import Sequence
 
-import open_clip
 import torch
 from PIL import Image
 from torch import nn
+from transformers import AutoTokenizer, CLIPImageProcessor, CLIPModel
 
 from data.frame_loader import SampledVideo
 
@@ -17,32 +17,23 @@ from .text_windows import build_token_windows, mean_pool_windows
 class CLIPFusionEncoder(nn.Module):
     def __init__(
         self,
-        architecture: str,
-        checkpoint_path: str | Path,
+        model_path: str | Path,
         trainable: bool = True,
         gradient_checkpointing: bool = False,
         text_window_stride: int = 64,
     ) -> None:
         super().__init__()
-        pretrained_config = open_clip.get_pretrained_cfg(architecture, "openai") or {}
-        model, _, preprocess = open_clip.create_model_and_transforms(
-            architecture,
-            pretrained=None,
-            force_quick_gelu=bool(pretrained_config.get("quick_gelu", False)),
-            image_mean=pretrained_config.get("mean"),
-            image_std=pretrained_config.get("std"),
-            image_interpolation=pretrained_config.get("interpolation"),
-            image_resize_mode=pretrained_config.get("resize_mode"),
-            pretrained_hf=False,
+        local_path = str(Path(model_path))
+        self.model = CLIPModel.from_pretrained(local_path, local_files_only=True)
+        self.tokenizer = AutoTokenizer.from_pretrained(local_path, local_files_only=True)
+        self.image_processor = CLIPImageProcessor.from_pretrained(
+            local_path, local_files_only=True
         )
-        open_clip.load_checkpoint(model, str(checkpoint_path))
-        self.model = model
-        if gradient_checkpointing and hasattr(self.model, "set_grad_checkpointing"):
-            self.model.set_grad_checkpointing(True)
-        self.preprocess = preprocess
-        self.tokenizer = open_clip.get_tokenizer(architecture)
-        self.context_length = int(getattr(self.tokenizer, "context_length", 77))
-        self.text_window_size = self.context_length - 2
+        if gradient_checkpointing and hasattr(self.model, "gradient_checkpointing_enable"):
+            self.model.gradient_checkpointing_enable()
+        self.context_length = int(self.model.config.text_config.max_position_embeddings)
+        special_tokens = int(self.tokenizer.num_special_tokens_to_add(pair=False))
+        self.text_window_size = self.context_length - special_tokens
         self.text_window_stride = int(text_window_stride)
         if self.text_window_stride <= 0 or self.text_window_stride > self.text_window_size:
             raise ValueError(
@@ -51,8 +42,7 @@ class CLIPFusionEncoder(nn.Module):
             )
         self.text_window_aggregation = "mean"
         self.trainable = bool(trainable)
-        projection = getattr(model, "text_projection")
-        self.output_dim = int(projection.shape[-1])
+        self.output_dim = int(self.model.config.projection_dim)
         for parameter in self.model.parameters():
             parameter.requires_grad = self.trainable
 
@@ -67,7 +57,10 @@ class CLIPFusionEncoder(nn.Module):
         if not texts:
             return torch.empty((0, self.output_dim), device=device)
 
-        token_sequences = [self.tokenizer.encode(text) for text in texts]
+        token_sequences = [
+            self.tokenizer.encode(text, add_special_tokens=False, truncation=False)
+            for text in texts
+        ]
         windows = build_token_windows(
             token_sequences,
             self.text_window_size,
@@ -78,15 +71,21 @@ class CLIPFusionEncoder(nn.Module):
         with self._context():
             for start in range(0, len(windows), batch_size):
                 batch_windows = windows[start : start + batch_size]
-                tokens = torch.zeros(
-                    (len(batch_windows), self.context_length),
-                    device=device,
-                    dtype=torch.long,
+                encoded = self.tokenizer.pad(
+                    {
+                        "input_ids": [
+                            self.tokenizer.build_inputs_with_special_tokens(
+                                list(window.token_ids)
+                            )
+                            for window in batch_windows
+                        ]
+                    },
+                    padding=True,
+                    return_attention_mask=True,
+                    return_tensors="pt",
                 )
-                for row, window in enumerate(batch_windows):
-                    sequence = [self.tokenizer.sot_token_id, *window.token_ids, self.tokenizer.eot_token_id]
-                    tokens[row, : len(sequence)] = torch.as_tensor(sequence, device=device)
-                outputs.append(self.model.encode_text(tokens, normalize=False))
+                encoded = {key: value.to(device) for key, value in encoded.items()}
+                outputs.append(self.model.get_text_features(**encoded))
                 owner_indices.extend(window.owner_index for window in batch_windows)
         return mean_pool_windows(torch.cat(outputs, dim=0), owner_indices, len(texts))
 
@@ -97,8 +96,11 @@ class CLIPFusionEncoder(nn.Module):
         outputs: list[torch.Tensor] = []
         with self._context():
             for start in range(0, len(images), batch_size):
-                batch = torch.stack([self.preprocess(image) for image in images[start : start + batch_size]]).to(device)
-                outputs.append(self.model.encode_image(batch, normalize=False))
+                batch = self.image_processor(
+                    images=list(images[start : start + batch_size]),
+                    return_tensors="pt",
+                )["pixel_values"].to(device)
+                outputs.append(self.model.get_image_features(pixel_values=batch))
         return torch.cat(outputs, dim=0)
 
     def encode_videos(self, videos: Sequence[SampledVideo], frame_batch_size: int = 32) -> torch.Tensor:
@@ -110,9 +112,10 @@ class CLIPFusionEncoder(nn.Module):
             for video in videos:
                 frame_features: list[torch.Tensor] = []
                 for start in range(0, len(video.frames), frame_batch_size):
-                    batch = torch.stack(
-                        [self.preprocess(frame) for frame in video.frames[start : start + frame_batch_size]]
-                    ).to(device)
-                    frame_features.append(self.model.encode_image(batch, normalize=False))
+                    batch = self.image_processor(
+                        images=list(video.frames[start : start + frame_batch_size]),
+                        return_tensors="pt",
+                    )["pixel_values"].to(device)
+                    frame_features.append(self.model.get_image_features(pixel_values=batch))
                 pooled.append(torch.cat(frame_features, dim=0).mean(dim=0))
         return torch.stack(pooled, dim=0)

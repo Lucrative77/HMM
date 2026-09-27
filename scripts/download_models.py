@@ -6,7 +6,6 @@ import os
 import shutil
 from pathlib import Path
 
-import open_clip
 import requests
 import torch
 from tqdm import tqdm
@@ -68,23 +67,6 @@ def download_huggingface(
     return target
 
 
-def download_openclip(architecture: str, pretrained: str, directory_name: str, force: bool) -> Path:
-    target = MODELS_ROOT / directory_name
-    target.mkdir(parents=True, exist_ok=True)
-    config = open_clip.get_pretrained_cfg(architecture, pretrained)
-    if not config or not config.get("url"):
-        raise RuntimeError(f"OpenCLIP {architecture}/{pretrained} 没有可下载 URL")
-    filename = Path(config["url"]).name
-    checkpoint = target / filename
-    if force and checkpoint.exists():
-        checkpoint.unlink()
-    if not checkpoint.is_file():
-        downloaded = Path(open_clip.download_pretrained_from_url(config["url"], cache_dir=str(target)))
-        if downloaded.resolve() != checkpoint.resolve():
-            checkpoint = downloaded
-    return checkpoint
-
-
 def download_resnet101(force: bool) -> Path:
     url = ResNet101_Weights.IMAGENET1K_V2.url
     target = MODELS_ROOT / "resnet101-imagenet1k-v2" / Path(url).name
@@ -117,7 +99,21 @@ def main() -> None:
         ("config.json", "preprocessor_config.json", "pytorch_model.bin"),
         args.force,
     )
-    clip = download_openclip("ViT-B-32", "openai", "openclip-vit-b-32-openai", args.force)
+    clip = download_huggingface(
+        "openai/clip-vit-base-patch32",
+        "clip-vit-base-patch32",
+        (
+            "config.json",
+            "merges.txt",
+            "preprocessor_config.json",
+            "pytorch_model.bin",
+            "special_tokens_map.json",
+            "tokenizer.json",
+            "tokenizer_config.json",
+            "vocab.json",
+        ),
+        args.force,
+    )
     resnet = download_resnet101(args.force)
     print("BERT/mBERT + CLIP 模型及共享视觉骨干下载完成：")
     for path in (bert, multilingual_bert, clip, vivit, resnet):

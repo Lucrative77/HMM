@@ -30,11 +30,11 @@ class PlatformGraph:
         return sum(not self.adjacency.get(actor_id) for actor_id in self.actor_node_ids)
 
     @property
-    def undirected_edge_count(self) -> int:
+    def edge_count(self) -> int:
         return len(self.weights)
 
-    def to_networkx(self, use_edge_weight: bool = False) -> nx.Graph:
-        graph = nx.Graph(platform=self.platform)
+    def to_networkx(self, use_edge_weight: bool = False) -> nx.DiGraph:
+        graph = nx.DiGraph(platform=self.platform)
         graph.add_nodes_from(self.node_ids)
         for (left, right), weight in self.weights.items():
             graph.add_edge(left, right, weight=weight if use_edge_weight else 1.0)
@@ -59,7 +59,6 @@ def load_platform_graph(
     platform: str,
     actors: ActorRepository,
     fields: Mapping[str, str],
-    max_neighbors: int,
 ) -> PlatformGraph:
     if not path.is_file():
         raise FileNotFoundError(f"图文件不存在: {path}")
@@ -113,13 +112,8 @@ def load_platform_graph(
                 weight = float(weights[index]) if weights else 1.0
                 candidates.append((target, weight, index))
 
-            if len(candidates) > max_neighbors:
-                if weights:
-                    candidates = sorted(candidates, key=lambda item: (-item[1], item[0]))[:max_neighbors]
-                else:
-                    candidates = sorted(candidates, key=lambda item: (item[0], item[2]))[:max_neighbors]
             for target, weight, _ in candidates:
-                key = tuple(sorted((center, target)))
+                key = (center, target)
                 edges[key] = max(weight, edges.get(key, float("-inf")))
 
     all_nodes = tuple(sorted(set(actor_ids) | external_nodes))
@@ -130,7 +124,6 @@ def load_platform_graph(
         if not left_platform_ok or not right_platform_ok:
             raise ValueError(f"图 {platform} 出现跨平台边: {(left, right)}")
         adjacency_sets[left].add(right)
-        adjacency_sets[right].add(left)
     adjacency = {node_id: tuple(sorted(values)) for node_id, values in adjacency_sets.items()}
     return PlatformGraph(
         platform=platform,
@@ -148,8 +141,7 @@ def load_graphs(config: Mapping[str, Any], actors: ActorRepository) -> dict[str,
     source = config["project"]["source_platform"]
     target = config["project"]["target_platform"]
     fields = config["fields"]["edge"]
-    max_neighbors = int(config["graph"]["max_neighbors"])
     return {
-        source: load_platform_graph(data_path(config, "source_edges"), source, actors, fields, max_neighbors),
-        target: load_platform_graph(data_path(config, "target_edges"), target, actors, fields, max_neighbors),
+        source: load_platform_graph(data_path(config, "source_edges"), source, actors, fields),
+        target: load_platform_graph(data_path(config, "target_edges"), target, actors, fields),
     }

@@ -25,6 +25,7 @@ from data.validators import (
     assert_no_pair_leakage,
     build_integrity_report,
     build_schema_report,
+    pair_split_fingerprints,
     write_reports,
 )
 from evaluation.evaluator import encode_actor_cache, evaluate_pairs, save_predictions, score_pairs
@@ -38,7 +39,7 @@ from training.trainer import HMMTrainer
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="训练并只用验证集选择 HMM 二分类阈值")
-    parser.add_argument("--config", default="configs/bert&clip.yaml")
+    parser.add_argument("--config", default="configs/douban-imdb/bert&clip.yaml")
     parser.add_argument("--dataset-root")
     parser.add_argument("--output-root")
     parser.add_argument("--source-actors")
@@ -150,6 +151,7 @@ def final_evaluation(
     result = evaluate_pairs(test_pairs, test_scores, threshold)
     save_predictions(results_dir / "test_predictions.csv", test_pairs, test_scores, threshold)
     metrics = {
+        "dataset": config["project"]["dataset_name"],
         "model": config["project"]["model_label"],
         "mode": config["project"]["mode"],
         "positive_label": 1,
@@ -206,6 +208,7 @@ def main() -> None:
     source_platform = config["project"]["source_platform"]
     target_platform = config["project"]["target_platform"]
     splits = load_pair_splits(config, actors.ids(source_platform), actors.ids(target_platform))
+    config["_pair_split_fingerprints"] = pair_split_fingerprints(splits)
     graphs = load_graphs(config, actors)
     write_or_reuse_data_reports(config, actors, graphs, splits, run_dir, logger)
     assert_no_pair_leakage(splits)
@@ -223,6 +226,21 @@ def main() -> None:
             name: dict(Counter(pair.label for pair in records))
             for name, records in splits.items()
         },
+    )
+    positive_total = sum(
+        sum(pair.label == 1 for pair in records) for records in splits.values()
+    )
+    logger.info(
+        "positive_split_ratios=%s pair_split_fingerprints=%s",
+        {
+            name: (
+                sum(pair.label == 1 for pair in records) / positive_total
+                if positive_total
+                else 0.0
+            )
+            for name, records in splits.items()
+        },
+        config["_pair_split_fingerprints"],
     )
     trainer = HMMTrainer(
         model,

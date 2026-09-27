@@ -40,6 +40,10 @@ class HMMTrainer:
         self.config = config
         self.run_dir = run_dir
         self.device = device
+        self.checkpoint_metadata = {
+            "dataset_name": str(config["project"]["dataset_name"]),
+            "pair_split_fingerprints": dict(config.get("_pair_split_fingerprints", {})),
+        }
         training = config["training"]
         self.optimizer = torch.optim.Adam(
             model.parameter_groups(training["encoder_learning_rate"], training["learning_rate"]),
@@ -50,7 +54,6 @@ class HMMTrainer:
         self.negative_sampler = EpochNegativeSampler(
             train_pairs,
             int(config["seed"]),
-            int(training.get("negative_samples_per_positive", 1)),
         )
         lr_schedule = str(training.get("lr_schedule", "constant"))
         if lr_schedule == "cosine":
@@ -67,7 +70,14 @@ class HMMTrainer:
         self.best_epoch = 0
         resume = training.get("resume_from")
         if resume:
-            state = load_checkpoint(resume, self.model, self.optimizer, self.scaler, restore_rng=True)
+            state = load_checkpoint(
+                resume,
+                self.model,
+                self.optimizer,
+                self.scaler,
+                restore_rng=True,
+                expected_metadata=self.checkpoint_metadata,
+            )
             self.start_epoch = int(state["epoch"]) + 1
             self.best_f1 = float(state.get("best_f1", self.best_f1))
             self.best_epoch = int(state.get("best_epoch", 0))
@@ -136,16 +146,29 @@ class HMMTrainer:
                     enabled=self.amp_enabled,
                 ):
                     embeddings, stats, _ = self.model.encode_users(records)
-                    source = torch.stack([embeddings[index[item.source_id]] for item in batch])
-                    positive = torch.stack([embeddings[index[item.positive_target_id]] for item in batch])
+                    source = torch.stack(
+                        [
+                            embeddings[index[item.source_id]]
+                            for item in batch
+                            for _ in item.negative_target_ids
+                        ]
+                    )
+                    positive = torch.stack(
+                        [
+                            embeddings[index[item.positive_target_id]]
+                            for item in batch
+                            for _ in item.negative_target_ids
+                        ]
+                    )
                     negative = torch.stack(
                         [
-                            torch.stack([embeddings[index[negative_id]] for negative_id in item.negative_target_ids])
+                            embeddings[index[negative_id]]
                             for item in batch
+                            for negative_id in item.negative_target_ids
                         ]
                     )
                     positive_scores = self.model.score(source, positive)
-                    negative_scores = self.model.score(source.unsqueeze(1).expand_as(negative), negative)
+                    negative_scores = self.model.score(source, negative)
                     ranking_loss = bpr_loss(positive_scores, negative_scores)
                     if not adversarial_enabled:
                         domain_loss = ranking_loss.new_zeros(())
@@ -234,6 +257,7 @@ class HMMTrainer:
                     self.best_f1,
                     self.best_epoch,
                     self.history,
+                    self.checkpoint_metadata,
                 )
             else:
                 stale_epochs += 1
@@ -246,6 +270,7 @@ class HMMTrainer:
                 self.best_f1,
                 self.best_epoch,
                 self.history,
+                self.checkpoint_metadata,
             )
             LOGGER.info(
                 "epoch=%d loss=%.6f val_f1=%.6f val_accuracy=%.6f threshold=%.6f best_epoch=%d",
@@ -261,7 +286,11 @@ class HMMTrainer:
             if early.get("enabled", True) and stale_epochs >= int(early["patience"]):
                 LOGGER.info("验证 F1 连续 %d 个 epoch 未提升，提前停止", stale_epochs)
                 break
-        load_checkpoint(self.run_dir / "checkpoint" / "best_model.pt", self.model)
+        load_checkpoint(
+            self.run_dir / "checkpoint" / "best_model.pt",
+            self.model,
+            expected_metadata=self.checkpoint_metadata,
+        )
         return {
             "best_epoch": self.best_epoch,
             "best_validation_f1": self.best_f1,

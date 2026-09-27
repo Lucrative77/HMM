@@ -1,22 +1,29 @@
 seed: 42
 
 project:
-  name: HMM-mBERT-M-CLIP
-  experiment_name: "bert-base-multilingual-cased&m-clip"
-  mode: mbert_mclip
-  model_label: HMM-mBERT-M-CLIP
+  name: HMM-BERT-CLIP
+  mode: bert_clip
+  model_label: HMM-BERT-CLIP
+
+experiment:
+  name: "bert&clip"
+
+data:
+  dataset_name: douban-imdb
   source_platform: douban
   target_platform: imdb
-  data_root: ../Dataset
-  output_root: "outputs/bert-base-multilingual-cased&m-clip"
 
 features:
   enabled: true
-  format: hmm_raw_modal_features_v3_texts_mbert_mclip
-  cache_dir: "processed/bert-base-multilingual-cased&m-clip/features"
+  format: hmm_raw_modal_features_v5_hf_clip_unbounded_bert_clip
+  cache_dir: "processed/douban-imdb/bert&clip/features"
   dtype: float16
 
 paths:
+  dataset_root: ../Dataset/douban-imdb
+  models_root: ../Models
+  processed_root: processed/douban-imdb
+  output_root: "outputs/douban-imdb/bert&clip"
   source_actors: douban/actors.jsonl
   target_actors: imdb/actors.jsonl
   source_edges: douban/edges.jsonl
@@ -24,7 +31,7 @@ paths:
   train_pairs: pairs/train.jsonl
   val_pairs: pairs/val.jsonl
   test_pairs: pairs/test.jsonl
-  node2vec_dir: "processed/bert-base-multilingual-cased&m-clip/node2vec"
+  node2vec_dir: "processed/douban-imdb/bert&clip/node2vec"
 
 fields:
   actor:
@@ -45,29 +52,18 @@ fields:
     label: label
 
 preprocessing:
-  max_text_units_per_user: null
   text_overflow: preserve
-  max_images_per_user: 10
-  max_videos_per_user: null
   deterministic_sampling: true
   video_padding: last
   max_tuples_per_user: 64
 
 models:
-  root: ../Models
   bert:
-    identifier: bert-base-multilingual-cased
-    path: bert-base-multilingual-cased
+    identifier: bert-base-uncased
+    path: bert-base-uncased
     pooling: pooler_then_cls
     max_length: 512
     window_stride: 384
-    trainable: false
-    gradient_checkpointing: false
-  mclip:
-    identifier: M-CLIP/XLM-Roberta-Large-Vit-B-32
-    path: M-CLIP-XLM-Roberta-Large-Vit-B-32
-    text_backbone_path: xlm-roberta-large-facebookai
-    text_window_stride: 384
     trainable: false
     gradient_checkpointing: false
   resnet:
@@ -82,15 +78,15 @@ models:
     trainable: false
     gradient_checkpointing: false
   clip_text_image:
-    architecture: ViT-B-32
-    pretrained: openai
-    path: openclip-vit-b-32-openai/ViT-B-32.pt
+    identifier: openai/clip-vit-base-patch32
+    path: clip-vit-base-patch32
+    text_window_stride: 64
     trainable: false
     gradient_checkpointing: false
   clip_text_video:
-    architecture: ViT-B-32
-    pretrained: openai
-    path: openclip-vit-b-32-openai/ViT-B-32.pt
+    identifier: openai/clip-vit-base-patch32
+    path: clip-vit-base-patch32
+    text_window_stride: 64
     trainable: false
     gradient_checkpointing: false
 
@@ -100,7 +96,7 @@ model:
   projection_dropout: 0.2
   similarity_eps: 1.0e-6
   encoder_batch_size:
-    text: 4
+    text: 8
     image: 4
     video: 1
     clip_frame: 16
@@ -109,8 +105,8 @@ model:
   discriminator_dropout: 0.2
 
 graph:
+  directed: true
   use_edge_weight: false
-  max_neighbors: 20
   isolated_initialization: zero
   node2vec:
     dimensions: 128
@@ -131,7 +127,6 @@ training:
   epochs: 200
   batch_size: 4
   gradient_accumulation_steps: 4
-  negative_samples_per_positive: 4
   lr_schedule: cosine
   mixed_precision: true
   gradient_clip_norm: 1.0

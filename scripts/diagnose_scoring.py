@@ -9,8 +9,8 @@
 
 用法（GPU 节点）：
     python scripts/diagnose_scoring.py \
-        --config 'configs/xlm-r&m-clip.yaml' \
-        --checkpoint 'outputs/xlm-r&m-clip/<run_id>/checkpoint/best_model.pt'
+        --config 'configs/douban-imdb/xlm-r&m-clip.yaml' \
+        --checkpoint 'outputs/douban-imdb/xlm-r&m-clip/checkpoint/best_model.pt'
 """
 from __future__ import annotations
 
@@ -25,6 +25,7 @@ from utils.config import apply_path_overrides, load_config, load_model_paths
 from data.actor_dataset import load_actor_repository
 from data.graph_loader import load_graphs
 from data.pair_dataset import load_pair_splits
+from data.validators import pair_split_fingerprints
 from evaluation.evaluator import encode_actor_cache
 from evaluation.threshold import select_validation_threshold
 from models.hmm import HMMModel
@@ -38,7 +39,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", required=True)
     parser.add_argument("--checkpoint", required=True)
-    parser.add_argument("--dataset-root", default="/public/home/robertchen/tlx20254227039/UIL/Dataset")
+    parser.add_argument("--dataset-root")
     args = parser.parse_args()
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -71,7 +72,14 @@ def main() -> None:
     model_paths = load_model_paths(config)
     model = HMMModel(config, model_paths, graphs).to(device)
     print(f"加载 checkpoint: {args.checkpoint}")
-    load_checkpoint(args.checkpoint, model)
+    load_checkpoint(
+        args.checkpoint,
+        model,
+        expected_metadata={
+            "dataset_name": str(config["project"]["dataset_name"]),
+            "pair_split_fingerprints": pair_split_fingerprints(splits),
+        },
+    )
     model.eval()
 
     actor_batch_size = int(config["evaluation"]["actor_batch_size"])

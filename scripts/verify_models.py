@@ -34,7 +34,7 @@ def _output_path(value: str) -> Path:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="完全离线加载并核验 HMM 正式骨干")
-    parser.add_argument("--config", default="configs/bert&clip.yaml")
+    parser.add_argument("--config", default="configs/douban-imdb/bert&clip.yaml")
     parser.add_argument("--output", default="results/model_inventory.json")
     args = parser.parse_args()
 
@@ -75,14 +75,14 @@ def main() -> None:
     if mode in {"xlmr_mclip", "mbert_mclip"}:
         text_tower = MCLIPTextTower(
             model_paths["mclip"]["path"],
-            model_paths["xlmr_large"]["path"],
+            max_length=int(model_config["mclip"].get("max_length", 128)),
             trainable=False,
         )
         branch = MCLIPFusionEncoder(
             text_tower,
-            model_config["clip_text_image"]["architecture"],
             model_paths["clip_text_image"]["path"],
             trainable=False,
+            text_window_stride=int(model_config["mclip"].get("text_window_stride", 96)),
         )
         inventory["mclip"] = {
             "name": model_paths["mclip"]["identifier"],
@@ -96,15 +96,12 @@ def main() -> None:
     else:
         for key in ("clip_text_image", "clip_text_video"):
             branch = CLIPFusionEncoder(
-                model_config[key]["architecture"],
                 model_paths[key]["path"],
                 trainable=False,
             )
-            checkpoint = Path(model_paths[key]["path"])
             inventory[key] = {
                 "name": model_paths[key]["identifier"],
-                "path": str(checkpoint),
-                "bytes": checkpoint.stat().st_size,
+                "path": model_paths[key]["path"],
                 "output_dim": branch.output_dim,
                 "parameters": _parameter_count(branch),
             }

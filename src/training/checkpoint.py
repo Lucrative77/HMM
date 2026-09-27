@@ -36,6 +36,7 @@ def save_checkpoint(
     best_f1: float,
     best_epoch: int,
     history: list[dict[str, Any]],
+    metadata: Mapping[str, Any] | None = None,
 ) -> None:
     output = Path(path)
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -50,6 +51,7 @@ def save_checkpoint(
             "best_epoch": int(best_epoch),
             "history": history,
             "rng_state": _rng_state(),
+            "metadata": dict(metadata or {}),
         },
         temporary,
     )
@@ -62,8 +64,17 @@ def load_checkpoint(
     optimizer: torch.optim.Optimizer | None = None,
     scaler: torch.amp.GradScaler | None = None,
     restore_rng: bool = False,
+    expected_metadata: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     checkpoint = torch.load(Path(path), map_location="cpu", weights_only=False)
+    if expected_metadata is not None:
+        actual_metadata = checkpoint.get("metadata")
+        expected = dict(expected_metadata)
+        if actual_metadata != expected:
+            raise ValueError(
+                "checkpoint 的数据集或 train/val/test 划分与当前配置不一致；"
+                "数据划分修改后必须重新训练，不能继续使用旧 checkpoint。"
+            )
     model.load_state_dict(checkpoint["model"])
     if optimizer is not None and "optimizer" in checkpoint:
         optimizer.load_state_dict(checkpoint["optimizer"])

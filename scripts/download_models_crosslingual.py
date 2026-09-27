@@ -1,9 +1,9 @@
 #!/usr/bin/env python
-"""下载 XLM-R + M-CLIP 与 mBERT + M-CLIP 配置所需共享模型。
+"""下载 XLM-R + multilingual CLIP 与 mBERT + multilingual CLIP 所需模型。
 
 文本单模态：FacebookAI/xlm-roberta-base
-文本塔：M-CLIP/XLM-Roberta-Large-Vit-B-32（XLM-R-Large + LinearTransformation）
-视觉塔：OpenAI CLIP ViT-B/32（与 BERT + CLIP 配置共享）
+多语言文本塔：sentence-transformers/clip-ViT-B-32-multilingual-v1
+视觉塔：openai/clip-vit-base-patch32（与 BERT + CLIP 配置共享）
 共享视觉模型：ResNet-101、ViViT-B/16x2
 """
 
@@ -46,6 +46,7 @@ def download_repo(repo_id: str, directory_name: str, filenames: tuple[str, ...])
     endpoint = os.environ.get("HF_ENDPOINT", "https://huggingface.co").rstrip("/")
     for filename in filenames:
         file_target = target / filename
+        file_target.parent.mkdir(parents=True, exist_ok=True)
         if file_target.is_file() and file_target.stat().st_size > 0:
             print(f"已存在，跳过: {filename}")
             continue
@@ -88,35 +89,29 @@ def main() -> None:
             "tokenizer_config.json",
         ),
     )
-    xlmr_large = download_repo(
-        "FacebookAI/xlm-roberta-large",
-        "xlm-roberta-large-facebookai",
-        (
-            "config.json",
-            "model.safetensors",
-            "sentencepiece.bpe.model",
-            "special_tokens_map.json",
-            "tokenizer.json",
-            "tokenizer_config.json",
-        ),
-    )
     mclip = download_repo(
-        "M-CLIP/XLM-Roberta-Large-Vit-B-32",
-        "M-CLIP-XLM-Roberta-Large-Vit-B-32",
+        "sentence-transformers/clip-ViT-B-32-multilingual-v1",
+        "clip-ViT-B-32-multilingual-v1",
         (
             "config.json",
-            "pytorch_model.bin",
-            "sentencepiece.bpe.model",
+            "config_sentence_transformers.json",
+            "model.safetensors",
+            "modules.json",
+            "sentence_bert_config.json",
             "special_tokens_map.json",
             "tokenizer.json",
             "tokenizer_config.json",
+            "vocab.txt",
+            "1_Pooling/config.json",
+            "2_Dense/config.json",
+            "2_Dense/model.safetensors",
         ),
     )
 
     # 共享视觉骨干由 BERT + CLIP 下载脚本先准备。
     shared_paths = (
         MODELS_ROOT / "vivit-b-16x2-kinetics400",
-        MODELS_ROOT / "openclip-vit-b-32-openai" / "ViT-B-32.pt",
+        MODELS_ROOT / "clip-vit-base-patch32" / "pytorch_model.bin",
         MODELS_ROOT / "resnet101-imagenet1k-v2" / "resnet101-cd907fc2.pth",
     )
     missing = [path for path in shared_paths if not path.exists()]
@@ -125,8 +120,8 @@ def main() -> None:
             "缺少共享视觉模型，请先运行 python scripts/download_models.py："
             + ", ".join(str(path) for path in missing)
         )
-    print("XLM-R + M-CLIP 模型下载完成：")
-    for path in (xlmr, xlmr_large, mclip):
+    print("XLM-R + multilingual CLIP 模型下载完成：")
+    for path in (xlmr, mclip):
         print(f"  {path.resolve()}")
 
 

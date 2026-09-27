@@ -95,19 +95,18 @@ class HMMSemanticEncoder(nn.Module):
                 )
                 mclip_tower = MCLIPTextTower(
                     model_paths["mclip"]["path"],
-                    model_paths["xlmr_large"]["path"],
+                    max_length=int(models["mclip"].get("max_length", 128)),
                     trainable=bool(models["mclip"]["trainable"]),
                     gradient_checkpointing=bool(models["mclip"].get("gradient_checkpointing", False)),
                 )
                 clip_text_image = MCLIPFusionEncoder(
                     mclip_tower,
-                    models["clip_text_image"]["architecture"],
                     model_paths["clip_text_image"]["path"],
                     trainable=bool(models["clip_text_image"]["trainable"]),
                     gradient_checkpointing=bool(
                         models["clip_text_image"].get("gradient_checkpointing", False)
                     ),
-                    text_window_stride=int(models["mclip"].get("text_window_stride", 384)),
+                    text_window_stride=int(models["mclip"].get("text_window_stride", 96)),
                 )
                 # M-CLIP 文本塔与 ViT-B/32 视觉塔同时服务于文本—图片和文本—视频分支，
                 # 共享同一实例以避免重复编码同一批文本。
@@ -121,7 +120,6 @@ class HMMSemanticEncoder(nn.Module):
                     gradient_checkpointing=bool(models["bert"].get("gradient_checkpointing", False)),
                 )
                 clip_text_image = CLIPFusionEncoder(
-                    models["clip_text_image"]["architecture"],
                     model_paths["clip_text_image"]["path"],
                     trainable=bool(models["clip_text_image"]["trainable"]),
                     gradient_checkpointing=bool(
@@ -130,7 +128,6 @@ class HMMSemanticEncoder(nn.Module):
                     text_window_stride=int(models["clip_text_image"].get("text_window_stride", 64)),
                 )
                 clip_text_video = CLIPFusionEncoder(
-                    models["clip_text_video"]["architecture"],
                     model_paths["clip_text_video"]["path"],
                     trainable=bool(models["clip_text_video"]["trainable"]),
                     gradient_checkpointing=bool(

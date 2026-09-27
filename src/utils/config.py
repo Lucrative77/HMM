@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 from copy import deepcopy
-from datetime import datetime
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -12,6 +11,10 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 UIL_ROOT = PROJECT_ROOT.parent
 MODELS_ROOT = UIL_ROOT / "Models"
 MCLIP_MODES = frozenset({"xlmr_mclip", "mbert_mclip"})
+DATASET_PLATFORMS = {
+    "douban-imdb": ("douban", "imdb"),
+    "allocine-kinopoisk": ("allocine", "kinopoisk"),
+}
 
 
 def _is_relative_to(path: Path, parent: Path) -> bool:
@@ -79,18 +82,67 @@ def load_config(
 
     config = deepcopy(loaded)
     project_root = _detect_project_root(config_path)
-    configured_data_root = dataset_root or config["project"]["data_root"]
-    configured_output_root = output_root or config["project"]["output_root"]
+    project = config.setdefault("project", {})
+    experiment = config.get("experiment")
+    data = config.get("data")
+    paths = config.get("paths")
+    if (
+        not isinstance(experiment, Mapping)
+        or not isinstance(data, Mapping)
+        or not isinstance(paths, Mapping)
+    ):
+        raise ValueError("配置必须提供 experiment、data 和 paths 映射")
+
+    experiment_name = str(experiment.get("name", "")).strip()
+    dataset_name = str(data.get("dataset_name", "")).strip()
+    source_platform = str(data.get("source_platform", "")).strip()
+    target_platform = str(data.get("target_platform", "")).strip()
+    if not experiment_name:
+        raise ValueError("experiment.name 不能为空")
+    if dataset_name not in DATASET_PLATFORMS:
+        raise ValueError(f"不支持的数据集 {dataset_name!r}，可选: {sorted(DATASET_PLATFORMS)}")
+    expected_platforms = DATASET_PLATFORMS[dataset_name]
+    if (source_platform, target_platform) != expected_platforms:
+        raise ValueError(
+            f"数据集 {dataset_name} 的平台必须为 {expected_platforms}，"
+            f"当前为 {(source_platform, target_platform)}"
+        )
+    if config_path.parent.name != dataset_name:
+        raise ValueError(
+            f"配置目录必须与 data.dataset_name 一致: {config_path.parent.name!r} != {dataset_name!r}"
+        )
+    if config_path.stem != experiment_name:
+        raise ValueError(
+            f"配置文件名必须与 experiment.name 一致: {config_path.stem!r} != {experiment_name!r}"
+        )
+
+    required_paths = ("dataset_root", "models_root", "processed_root", "output_root")
+    missing_paths = [key for key in required_paths if not paths.get(key)]
+    if missing_paths:
+        raise ValueError(f"paths 缺少必填路径: {missing_paths}")
+
+    configured_data_root = dataset_root or paths["dataset_root"]
+    configured_output_root = output_root or paths["output_root"]
     data_root = _resolve_from(project_root, configured_data_root)
     resolved_output_root = _resolve_from(project_root, configured_output_root)
     if not data_root.is_dir():
         raise FileNotFoundError(f"数据集根目录不存在: {data_root}")
+    if data_root.name != dataset_name:
+        raise ValueError(
+            f"paths.dataset_root 必须指向 {dataset_name} 数据集目录: {data_root}"
+        )
     if _is_relative_to(resolved_output_root, data_root):
         raise ValueError(f"输出目录禁止位于只读数据集内: {resolved_output_root}")
     if not _is_relative_to(resolved_output_root, project_root):
         raise ValueError(f"项目产物必须位于 HMM 目录内: {resolved_output_root}")
 
-    models_root = _resolve_from(project_root, config["models"].get("root", "../Models"))
+    processed_root = _resolve_from(project_root, paths["processed_root"])
+    if _is_relative_to(processed_root, data_root):
+        raise ValueError(f"编码产物禁止位于只读数据集内: {processed_root}")
+    if not _is_relative_to(processed_root, project_root):
+        raise ValueError(f"编码产物必须位于 HMM 目录内: {processed_root}")
+
+    models_root = _resolve_from(project_root, paths["models_root"])
     if models_root != MODELS_ROOT.resolve():
         raise ValueError(f"网络模型根目录必须为 UIL/Models: {models_root}")
     node2vec_dir = _resolve_from(project_root, config["paths"]["node2vec_dir"])
@@ -98,24 +150,34 @@ def load_config(
     if "enabled" not in features:
         features["enabled"] = False
     if "cache_dir" not in features:
-        features["cache_dir"] = str(resolved_output_root / "feature_cache" / config["project"]["experiment_name"])
+        features["cache_dir"] = str(processed_root / experiment_name / "features")
     feature_cache_dir = _resolve_from(project_root, features["cache_dir"])
     if _is_relative_to(feature_cache_dir, data_root):
         raise ValueError("特征缓存禁止写入数据集目录")
-    if not _is_relative_to(feature_cache_dir, project_root):
-        raise ValueError("特征缓存必须位于 HMM 目录内")
+    if not _is_relative_to(feature_cache_dir, processed_root):
+        raise ValueError("特征缓存必须位于 paths.processed_root 内")
     features["cache_dir"] = str(feature_cache_dir)
     if _is_relative_to(node2vec_dir, data_root):
         raise ValueError("Node2Vec 产物禁止写入数据集目录")
-    if not _is_relative_to(node2vec_dir, project_root):
-        raise ValueError("Node2Vec 产物必须位于 HMM 目录内")
+    if not _is_relative_to(node2vec_dir, processed_root):
+        raise ValueError("Node2Vec 产物必须位于 paths.processed_root 内")
 
     config["_config_path"] = str(config_path)
     config["_project_root"] = str(project_root)
-    config["project"]["data_root"] = str(data_root)
-    config["project"]["output_root"] = str(resolved_output_root)
+    project["experiment_name"] = experiment_name
+    project["dataset_name"] = dataset_name
+    project["source_platform"] = source_platform
+    project["target_platform"] = target_platform
+    project["data_root"] = str(data_root)
+    project["output_root"] = str(resolved_output_root)
+    config["paths"]["dataset_root"] = str(data_root)
+    config["paths"]["models_root"] = str(models_root)
+    config["paths"]["processed_root"] = str(processed_root)
+    config["paths"]["output_root"] = str(resolved_output_root)
     config["models"]["root"] = str(models_root)
     config["paths"]["node2vec_dir"] = str(node2vec_dir)
+    if config.get("graph", {}).get("directed") is not True:
+        raise ValueError("graph.directed 必须为 true，以保留数据集中的单向关系")
     _validate_mode(config)
     return config
 
@@ -183,20 +245,6 @@ def load_model_paths(config: Mapping[str, Any]) -> dict[str, Any]:
                     f"{entry['architecture']}/{pretrained}" if pretrained else str(entry["architecture"])
                 )
 
-    if mode in MCLIP_MODES:
-        backbone_value = models["mclip"].get("text_backbone_path")
-        if not backbone_value:
-            raise ValueError("models.mclip 必须提供 text_backbone_path")
-        backbone_path = _resolve_from(models_root, backbone_value)
-        if not backbone_path.exists():
-            raise FileNotFoundError(f"M-CLIP 文本骨干不存在: {backbone_path}")
-        if not _is_relative_to(backbone_path, models_root):
-            raise ValueError(f"网络模型必须位于 UIL/Models: {backbone_path}")
-        resolved["xlmr_large"] = {
-            "identifier": "FacebookAI/xlm-roberta-large",
-            "path": str(backbone_path),
-        }
-
     # HMMModel 沿用明确的权重键名，YAML 中仍保持 resnet 模型的自然命名。
     if "resnet" in resolved:
         resolved["resnet101_weights"] = resolved.pop("resnet")
@@ -214,20 +262,10 @@ def create_run_directory(config: Mapping[str, Any], run_id: str | None = None) -
         if not _is_relative_to(run_dir, root.resolve()):
             raise ValueError(f"run_id 越出输出目录: {run_id!r}")
         run_dir.mkdir(parents=False, exist_ok=False)
-        for name in ("checkpoint", "results", "logs"):
-            (run_dir / name).mkdir()
-        return run_dir
-
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    name = config["project"]["experiment_name"]
-    run_dir = root / f"{timestamp}_{name}"
-    suffix = 1
-    while run_dir.exists():
-        run_dir = root / f"{timestamp}_{name}_{suffix}"
-        suffix += 1
-    run_dir.mkdir(parents=False, exist_ok=False)
+    else:
+        run_dir = root
     for name in ("checkpoint", "results", "logs"):
-        (run_dir / name).mkdir()
+        (run_dir / name).mkdir(exist_ok=True)
     return run_dir
 
 

@@ -34,7 +34,7 @@ from models.text_encoder import TextEncoder
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="XLM-R 各向异性白化实验")
-    parser.add_argument("--config", default="configs/xlm-r&m-clip.yaml")
+    parser.add_argument("--config", default="configs/douban-imdb/xlm-r&m-clip.yaml")
     parser.add_argument("--text-model-path", required=True)
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--max-actors", type=int, default=None, help="调试用：最多编码前 N 个 actor")

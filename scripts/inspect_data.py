@@ -18,7 +18,7 @@ from data.validators import (
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="检查 HMM 数据字段、媒体、图和账户对泄漏")
-    parser.add_argument("--config", default="configs/bert&clip.yaml")
+    parser.add_argument("--config", default="configs/douban-imdb/bert&clip.yaml")
     parser.add_argument("--dataset-root")
     parser.add_argument("--output-dir")
     parser.add_argument("--source-actors")

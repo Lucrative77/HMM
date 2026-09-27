@@ -10,6 +10,7 @@ from utils.config import apply_path_overrides, load_config, load_model_paths, sa
 from data.actor_dataset import load_actor_repository
 from data.graph_loader import load_graphs
 from data.pair_dataset import load_pair_splits
+from data.validators import pair_split_fingerprints
 from evaluation.evaluator import encode_actor_cache, evaluate_pairs, save_predictions, score_pairs
 from evaluation.threshold import select_validation_threshold
 from models.hmm import HMMModel
@@ -49,9 +50,17 @@ def main() -> None:
     source = config["project"]["source_platform"]
     target = config["project"]["target_platform"]
     splits = load_pair_splits(config, actors.ids(source), actors.ids(target))
+    fingerprints = pair_split_fingerprints(splits)
     graphs = load_graphs(config, actors)
     model = HMMModel(config, load_model_paths(config), graphs).cuda()
-    load_checkpoint(checkpoint, model)
+    load_checkpoint(
+        checkpoint,
+        model,
+        expected_metadata={
+            "dataset_name": str(config["project"]["dataset_name"]),
+            "pair_split_fingerprints": fingerprints,
+        },
+    )
     batch_size = int(config["evaluation"]["actor_batch_size"])
 
     validation_ids = [actor_id for pair in splits["validation"] for actor_id in (pair.source_id, pair.target_id)]
@@ -80,6 +89,7 @@ def main() -> None:
     result = evaluate_pairs(splits["test"], test_scores, threshold)
     save_predictions(results_dir / "test_predictions.csv", splits["test"], test_scores, threshold)
     metrics = {
+        "dataset": config["project"]["dataset_name"],
         "model": config["project"]["model_label"],
         "mode": config["project"]["mode"],
         "positive_label": 1,

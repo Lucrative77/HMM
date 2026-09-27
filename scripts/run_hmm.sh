@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-CONFIG="${1:-configs/bert&clip.yaml}"
-DATASET_ROOT="${2:-../Dataset}"
+CONFIG="${1:-configs/douban-imdb/bert&clip.yaml}"
+DATASET_ROOT="${2:-}"
 RUN_ID="${3:-}"
 
 python - <<'PY'
@@ -15,9 +15,11 @@ PY
 
 TRAIN_ARGS=(
   --config "${CONFIG}"
-  --dataset-root "${DATASET_ROOT}"
   --device cuda
 )
+if [[ -n "${DATASET_ROOT}" ]]; then
+  TRAIN_ARGS+=(--dataset-root "${DATASET_ROOT}")
+fi
 if [[ -n "${RUN_ID}" ]]; then
   TRAIN_ARGS+=(--run-id "${RUN_ID}")
 fi

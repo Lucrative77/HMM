@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -11,10 +12,51 @@ from .graph_loader import PlatformGraph
 from .pair_dataset import PairRecord
 
 
+def _file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def pair_split_fingerprints(
+    splits: Mapping[str, Sequence[PairRecord]],
+) -> dict[str, str]:
+    """生成顺序敏感的划分指纹，用于阻止旧 checkpoint 混用新划分。"""
+
+    fingerprints: dict[str, str] = {}
+    for name, records in splits.items():
+        digest = hashlib.sha256()
+        for record in records:
+            digest.update(record.source_id.encode("utf-8"))
+            digest.update(b"\0")
+            digest.update(record.target_id.encode("utf-8"))
+            digest.update(b"\0")
+            digest.update(str(record.label).encode("ascii"))
+            digest.update(b"\n")
+        fingerprints[name] = digest.hexdigest()
+    return fingerprints
+
+
 def build_schema_report(config: Mapping[str, Any]) -> dict[str, Any]:
-    report: dict[str, Any] = {"field_mapping": config["fields"], "files": {}}
+    report: dict[str, Any] = {
+        "dataset_name": config["project"]["dataset_name"],
+        "source_platform": config["project"]["source_platform"],
+        "target_platform": config["project"]["target_platform"],
+        "field_mapping": config["fields"],
+        "files": {},
+    }
     root = Path(config["project"]["data_root"])
-    for key in ("source_actors", "target_actors", "source_edges", "target_edges", "train_pairs", "val_pairs", "test_pairs"):
+    for key in (
+        "source_actors",
+        "target_actors",
+        "source_edges",
+        "target_edges",
+        "train_pairs",
+        "val_pairs",
+        "test_pairs",
+    ):
         path_value = config["paths"][key]
         path = (root / path_value).resolve() if not Path(path_value).is_absolute() else Path(path_value)
         first_record: dict[str, Any] | None = None
@@ -29,6 +71,7 @@ def build_schema_report(config: Mapping[str, Any]) -> dict[str, Any]:
         report["files"][key] = {
             "path": str(path),
             "records": line_count,
+            "sha256": _file_sha256(path),
             "fields": sorted(first_record) if isinstance(first_record, dict) else [],
             "field_types": {
                 field: type(value).__name__ for field, value in (first_record or {}).items()
@@ -41,6 +84,7 @@ def _split_pair_analysis(splits: Mapping[str, Sequence[PairRecord]]) -> dict[str
     duplicate_pairs: dict[str, list[tuple[str, str]]] = {}
     pair_sets: dict[str, set[tuple[str, str]]] = {}
     unordered_sets: dict[str, set[tuple[str, str]]] = {}
+    identity_sets: dict[str, set[str]] = {}
     labels_by_pair: dict[tuple[str, str], set[int]] = defaultdict(set)
     counts: dict[str, Any] = {}
     for name, records in splits.items():
@@ -49,6 +93,11 @@ def _split_pair_analysis(splits: Mapping[str, Sequence[PairRecord]]) -> dict[str
         duplicate_pairs[name] = [pair for pair, count in counter.items() if count > 1]
         pair_sets[name] = set(ordered)
         unordered_sets[name] = {record.unordered_key for record in records}
+        identity_sets[name] = {
+            actor_id
+            for record in records
+            for actor_id in (record.source_id, record.target_id)
+        }
         label_counts = Counter(record.label for record in records)
         counts[name] = {
             "positive": label_counts[1],
@@ -59,17 +108,42 @@ def _split_pair_analysis(splits: Mapping[str, Sequence[PairRecord]]) -> dict[str
             labels_by_pair[record.unordered_key].add(record.label)
 
     cross_split: dict[str, list[tuple[str, str]]] = {}
+    cross_split_identities: dict[str, list[str]] = {}
     names = list(splits)
     for index, left in enumerate(names):
         for right in names[index + 1 :]:
-            cross_split[f"{left}__{right}"] = sorted(unordered_sets[left] & unordered_sets[right])
+            key = f"{left}__{right}"
+            cross_split[key] = sorted(unordered_sets[left] & unordered_sets[right])
+            cross_split_identities[key] = sorted(identity_sets[left] & identity_sets[right])
     conflicts = sorted(pair for pair, labels in labels_by_pair.items() if len(labels) > 1)
+    total_records = sum(item["total"] for item in counts.values())
+    total_positives = sum(item["positive"] for item in counts.values())
+    split_ratios = {
+        name: {
+            "records": values["total"] / total_records if total_records else 0.0,
+            "positive_identities": (
+                values["positive"] / total_positives if total_positives else 0.0
+            ),
+            "positive_fraction_within_split": (
+                values["positive"] / values["total"] if values["total"] else 0.0
+            ),
+        }
+        for name, values in counts.items()
+    }
     return {
         "counts": counts,
+        "ratios": split_ratios,
+        "fingerprints": pair_split_fingerprints(splits),
         "duplicates_within_split": duplicate_pairs,
         "cross_split_unordered_overlaps": cross_split,
+        "cross_split_identity_overlaps": cross_split_identities,
         "conflicting_labels": conflicts,
-        "has_leakage": any(duplicate_pairs.values()) or any(cross_split.values()) or bool(conflicts),
+        "has_leakage": (
+            any(duplicate_pairs.values())
+            or any(cross_split.values())
+            or any(cross_split_identities.values())
+            or bool(conflicts)
+        ),
     }
 
 
@@ -127,7 +201,7 @@ def build_integrity_report(
             "videos_without_frames": videos_without_frames,
             "graph_nodes": len(graph.node_ids),
             "graph_actor_nodes": len(graph.actor_node_ids),
-            "graph_edges": graph.undirected_edge_count,
+            "graph_edges": graph.edge_count,
             "isolated_actor_nodes": graph.isolated_actor_count,
             "external_nodes": len(graph.external_nodes),
             "unknown_centers": graph.unknown_centers,
@@ -146,7 +220,8 @@ def assert_no_pair_leakage(splits: Mapping[str, Sequence[PairRecord]]) -> None:
     analysis = _split_pair_analysis(splits)
     if analysis["has_leakage"]:
         raise ValueError(
-            "账户对划分存在重复或标签冲突；详见 data_integrity_report.json 的 pairs 字段"
+            "账户对划分存在身份泄漏、重复或标签冲突；"
+            "详见 data_integrity_report.json 的 pairs 字段"
         )
 
 

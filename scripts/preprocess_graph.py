@@ -12,7 +12,7 @@ from data.graph_loader import load_graphs
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="生成平台隔离图结构摘要")
-    parser.add_argument("--config", default="configs/bert&clip.yaml")
+    parser.add_argument("--config", default="configs/douban-imdb/bert&clip.yaml")
     parser.add_argument("--dataset-root")
     parser.add_argument("--output", default="outputs/graph_report.json")
     return parser.parse_args()
@@ -28,7 +28,7 @@ def main() -> None:
             "nodes": len(graph.node_ids),
             "actor_nodes": len(graph.actor_node_ids),
             "external_nodes": len(graph.external_nodes),
-            "edges": graph.undirected_edge_count,
+            "directed_edges": graph.edge_count,
             "isolated_actor_nodes": graph.isolated_actor_count,
             "unknown_centers": graph.unknown_centers,
             "unknown_id_neighbors": graph.unknown_id_neighbors,

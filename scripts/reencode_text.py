@@ -3,24 +3,24 @@
 
 用法（GPU 节点内）：
   方法一 BERT+CLIP（text 用 bert-base-uncased，维度不变 768，中文全 UNK 使文本失效）：
-    python scripts/reencode_text.py --config 'configs/bert&clip.yaml' \
+    python scripts/reencode_text.py --config 'configs/douban-imdb/bert&clip.yaml' \
         --text-model-path /public/home/robertchen/tlx20254227039/UIL/Models/bert-base-uncased \
-        --cache-dir 'processed/bert&clip/features'
+        --cache-dir 'processed/douban-imdb/bert&clip/features'
 
   方法二 XLM-R+M-CLIP（模型族 = xlm-roberta-base 单模态文本塔 + M-CLIP 跨模态塔；
   跨语言场景文本用 XLM-R 编码；bert-base-multilingual-cased 编码的旧缓存需重写）：
-    python scripts/reencode_text.py --config 'configs/xlm-r&m-clip.yaml' \
+    python scripts/reencode_text.py --config 'configs/douban-imdb/xlm-r&m-clip.yaml' \
         --text-model-path /public/home/robertchen/tlx20254227039/UIL/Models/xlm-roberta-base \
         --whiten
 
   先小规模验证新文本特征质量（不写缓存）：
-    python scripts/reencode_text.py --config 'configs/xlm-r&m-clip.yaml' \
+    python scripts/reencode_text.py --config 'configs/douban-imdb/xlm-r&m-clip.yaml' \
         --text-model-path /public/home/robertchen/tlx20254227039/UIL/Models/xlm-roberta-base \
         --dry-run --limit 8
 
   方法三 multilingual BERT+M-CLIP：
     python scripts/reencode_text.py \
-        --config 'configs/bert-base-multilingual-cased&m-clip.yaml' \
+        --config 'configs/douban-imdb/bert-base-multilingual-cased&m-clip.yaml' \
         --text-model-path /public/home/robertchen/tlx20254227039/UIL/Models/bert-base-multilingual-cased
 
 输出：
@@ -64,7 +64,7 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="对 text 特征做 BERT-whitening（编码两遍：先统计全量均值/协方差，再变换写缓存）",
     )
-    parser.add_argument("--dataset-root", default="../Dataset")
+    parser.add_argument("--dataset-root")
     return parser.parse_args()
 
 
@@ -114,7 +114,7 @@ def apply_whitening(vectors: torch.Tensor, mu: torch.Tensor, transform: torch.Te
 
 def print_cosine_matrix(vectors: dict[str, torch.Tensor]) -> None:
     ids = sorted(vectors)
-    print("text 特征余弦矩阵（douban_XXXX 与 imdb_XXXX 同编号为真实同一人）:")
+    print("text 特征余弦矩阵（由当前配置读取的人物 ID）:")
     print("         " + " ".join(f"{i[-8:]:>9}" for i in ids))
     for a in ids:
         row = " ".join(f"{(vectors[a].flatten() @ vectors[b].flatten()).item():+.3f}" for b in ids)

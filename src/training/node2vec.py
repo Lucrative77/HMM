@@ -23,7 +23,7 @@ def _transition_weights(
     weights: list[float] = []
     previous_neighbors = set(graph.adjacency.get(previous, ())) if previous is not None else set()
     for neighbor in neighbors:
-        edge = tuple(sorted((current, neighbor)))
+        edge = (current, neighbor)
         edge_weight = graph.weights.get(edge, 1.0) if use_edge_weight else 1.0
         if previous is None:
             bias = 1.0
@@ -69,7 +69,8 @@ def _metadata(graph: PlatformGraph, params: Mapping[str, Any], seed: int, use_ed
     return {
         "platform": graph.platform,
         "node_count": len(graph.node_ids),
-        "edge_count": graph.undirected_edge_count,
+        "edge_count": graph.edge_count,
+        "directed": True,
         "node_ids": list(graph.node_ids),
         "seed": int(seed),
         "use_edge_weight": bool(use_edge_weight),
