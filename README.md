@@ -19,6 +19,7 @@ UIL/
     │       ├── bert-base-multilingual-cased&m-clip.yaml
     │       └── xlm-r&m-clip.yaml
     ├── scripts/                           # 数据检查、编码、训练和评估入口
+    ├── slurm/                             # 六个实验的 sbatch 作业脚本及日志
     ├── src/                               # HMM 核心代码
     ├── processed/<数据集>/<配置>/         # 特征与 Node2Vec
     └── outputs/<数据集>/<配置>/           # checkpoint、结果和日志
@@ -93,4 +94,15 @@ outputs/<数据集>/<配置名>/logs/
 python scripts/evaluate_hmm.py \
   --config "${CONFIG}" \
   --checkpoint 'outputs/allocine-kinopoisk/xlm-r&m-clip/checkpoint/best_model.pt'
+```
+
+### 5. 提交全部六个实验
+
+```bash
+sbatch slurm/douban_imdb_bert_clip.sbatch
+sbatch slurm/douban_imdb_mbert_mclip.sbatch
+sbatch slurm/douban_imdb_xlmr_mclip.sbatch
+sbatch slurm/allocine_kinopoisk_bert_clip.sbatch
+sbatch slurm/allocine_kinopoisk_mbert_mclip.sbatch
+sbatch slurm/allocine_kinopoisk_xlmr_mclip.sbatch
 ```
