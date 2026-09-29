@@ -54,6 +54,11 @@ def main() -> None:
         cache_dir = Path(args.cache_dir).expanduser().resolve()
     else:
         cache_dir = Path(config["features"]["cache_dir"]).expanduser().resolve()
+    expected_cache_dir = Path(config["features"]["cache_dir"]).resolve()
+    if cache_dir != expected_cache_dir:
+        raise ValueError(
+            f"特征缓存必须与配置一一对应: 期望 {expected_cache_dir}，实际 {cache_dir}"
+        )
     seed_everything(int(config["seed"]), bool(config["runtime"].get("deterministic", True)))
     device = require_device(args.device)
 
@@ -104,9 +109,7 @@ def main() -> None:
             "vivit": encoder.video_encoder.pooling_used,
         },
         "text_windowing": {
-            "max_text_units_per_user": encode_config["preprocessing"].get(
-                "max_text_units_per_user"
-            ),
+            "all_text_units": True,
             "aggregation": "mean",
             "text_single": {
                 "max_length": encoder.text_encoder.max_length,
@@ -123,6 +126,12 @@ def main() -> None:
                 "content_window_size": encoder.clip_text_video.text_window_size,
                 "stride": encoder.clip_text_video.text_window_stride,
             },
+        },
+        "video_segments": {
+            "layout": "<video_id>/clip_XXX/frame_XXX.jpg",
+            "input_unit": "clip_XXX",
+            "model_frames_per_segment": int(encoder.video_encoder.required_frames),
+            "padding": str(encode_config["preprocessing"].get("video_padding", "last")),
         },
         "environment": capture_environment(),
     }

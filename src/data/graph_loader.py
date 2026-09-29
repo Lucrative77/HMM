@@ -1,8 +1,6 @@
 from __future__ import annotations
 
 import json
-import re
-import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping
@@ -27,11 +25,16 @@ class PlatformGraph:
 
     @property
     def isolated_actor_count(self) -> int:
-        return sum(not self.adjacency.get(actor_id) for actor_id in self.actor_node_ids)
+        connected = {node_id for edge in self.weights for node_id in edge}
+        return sum(actor_id not in connected for actor_id in self.actor_node_ids)
 
     @property
     def edge_count(self) -> int:
         return len(self.weights)
+
+    @property
+    def undirected_edge_count(self) -> int:
+        return len({frozenset((left, right)) for left, right in self.weights})
 
     def to_networkx(self, use_edge_weight: bool = False) -> nx.DiGraph:
         graph = nx.DiGraph(platform=self.platform)
@@ -39,19 +42,6 @@ class PlatformGraph:
         for (left, right), weight in self.weights.items():
             graph.add_edge(left, right, weight=weight if use_edge_weight else 1.0)
         return graph
-
-
-def normalize_name(value: str) -> str:
-    normalized = unicodedata.normalize("NFKC", value).strip().casefold()
-    return re.sub(r"\s+", " ", normalized)
-
-
-def _external_id(platform: str, name: str) -> str:
-    return f"ext::{platform}::{normalize_name(name)}"
-
-
-def _looks_like_actor_id(value: str, platform: str) -> bool:
-    return value.startswith(f"{platform}_")
 
 
 def load_platform_graph(
@@ -64,14 +54,8 @@ def load_platform_graph(
         raise FileNotFoundError(f"图文件不存在: {path}")
     actor_ids = tuple(actors.ids(platform))
     actor_set = set(actor_ids)
-    name_to_ids: dict[str, list[str]] = {}
-    for actor in actors.records(platform):
-        name_to_ids.setdefault(normalize_name(actor.name), []).append(actor.actor_id)
 
     edges: dict[tuple[str, str], float] = {}
-    external_nodes: set[str] = set()
-    unknown_centers = 0
-    unknown_id_neighbors = 0
     with path.open("r", encoding="utf-8") as handle:
         for line_number, line in enumerate(handle, start=1):
             if not line.strip():
@@ -79,48 +63,39 @@ def load_platform_graph(
             raw = json.loads(line)
             center = str(raw.get(fields["center_id"], "")).strip()
             if center not in actor_set:
-                unknown_centers += 1
-                continue
-            neighbors = raw.get(fields["neighbors"], []) or []
-            weights = raw.get(fields.get("weights", "weights"), []) or []
+                raise ValueError(f"{path}:{line_number} center_id 不在当前平台 actors.jsonl 中: {center!r}")
+            neighbors = raw.get(fields["neighbors"])
+            weights = raw.get(fields.get("weights", "weights"))
             if not isinstance(neighbors, list) or isinstance(neighbors, (str, bytes)):
                 raise ValueError(f"{path}:{line_number} neighbors 必须为数组")
             if not isinstance(weights, list) or isinstance(weights, (str, bytes)):
                 raise ValueError(f"{path}:{line_number} weights 必须为数组")
-            if weights and len(weights) != len(neighbors):
+            if len(weights) != len(neighbors):
                 raise ValueError(f"{path}:{line_number} neighbors 与 weights 长度不一致")
 
-            candidates: list[tuple[str, float, int]] = []
             for index, raw_neighbor in enumerate(neighbors):
-                value = str(raw_neighbor).strip()
-                if not value:
-                    continue
-                if value in actor_set:
-                    target = value
-                else:
-                    matching = name_to_ids.get(normalize_name(value), [])
-                    if len(matching) == 1:
-                        target = matching[0]
-                    elif _looks_like_actor_id(value, platform):
-                        unknown_id_neighbors += 1
-                        continue
-                    else:
-                        target = _external_id(platform, value)
-                        external_nodes.add(target)
+                if not isinstance(raw_neighbor, str) or not raw_neighbor.strip():
+                    raise ValueError(f"{path}:{line_number} neighbors[{index}] 必须是人物 ID")
+                target = raw_neighbor.strip()
+                if target not in actor_set:
+                    raise ValueError(
+                        f"{path}:{line_number} neighbors[{index}] 不在当前平台 actors.jsonl 中: "
+                        f"{target!r}；图结构不能使用姓名或外部节点"
+                    )
                 if target == center:
-                    continue
-                weight = float(weights[index]) if weights else 1.0
-                candidates.append((target, weight, index))
-
-            for target, weight, _ in candidates:
+                    raise ValueError(f"{path}:{line_number} 不允许自环: {center}")
+                try:
+                    weight = float(weights[index])
+                except (TypeError, ValueError) as exc:
+                    raise ValueError(f"{path}:{line_number} weights[{index}] 必须是数值") from exc
                 key = (center, target)
                 edges[key] = max(weight, edges.get(key, float("-inf")))
 
-    all_nodes = tuple(sorted(set(actor_ids) | external_nodes))
+    all_nodes = tuple(sorted(actor_ids))
     adjacency_sets = {node_id: set() for node_id in all_nodes}
     for left, right in edges:
-        left_platform_ok = left.startswith(f"{platform}_") or left.startswith(f"ext::{platform}::")
-        right_platform_ok = right.startswith(f"{platform}_") or right.startswith(f"ext::{platform}::")
+        left_platform_ok = left.startswith(f"{platform}_")
+        right_platform_ok = right.startswith(f"{platform}_")
         if not left_platform_ok or not right_platform_ok:
             raise ValueError(f"图 {platform} 出现跨平台边: {(left, right)}")
         adjacency_sets[left].add(right)
@@ -131,9 +106,9 @@ def load_platform_graph(
         actor_node_ids=actor_ids,
         adjacency=adjacency,
         weights=edges,
-        external_nodes=tuple(sorted(external_nodes)),
-        unknown_centers=unknown_centers,
-        unknown_id_neighbors=unknown_id_neighbors,
+        external_nodes=(),
+        unknown_centers=0,
+        unknown_id_neighbors=0,
     )
 
 

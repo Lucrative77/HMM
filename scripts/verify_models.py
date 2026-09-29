@@ -10,32 +10,32 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
-from utils.config import load_config, load_model_paths, save_json
-from models.clip_fusion import CLIPFusionEncoder
-from models.image_encoder import ImageEncoder
-from models.mclip_fusion import MCLIPFusionEncoder, MCLIPTextTower
-from models.text_encoder import TextEncoder
-from models.video_encoder import VideoEncoder
+from utils.config import load_config, load_model_paths, save_json  # noqa: E402
+from models.clip_fusion import CLIPFusionEncoder  # noqa: E402
+from models.image_encoder import ImageEncoder  # noqa: E402
+from models.mclip_fusion import MCLIPFusionEncoder, MCLIPTextTower  # noqa: E402
+from models.text_encoder import TextEncoder  # noqa: E402
+from models.video_encoder import VideoEncoder  # noqa: E402
 
 
 def _parameter_count(module) -> int:
     return sum(parameter.numel() for parameter in module.parameters())
 
 
-def _output_path(value: str) -> Path:
+def _output_path(value: str, output_root: Path) -> Path:
     target = Path(value).expanduser()
     target = target.resolve() if target.is_absolute() else (PROJECT_ROOT / target).resolve()
     try:
-        target.relative_to(PROJECT_ROOT)
+        target.relative_to(output_root)
     except ValueError as exc:
-        raise ValueError(f"模型核验报告必须写入 HMM 目录内: {target}") from exc
+        raise ValueError(f"模型核验报告必须写入当前实验输出目录 {output_root}: {target}") from exc
     return target
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="完全离线加载并核验 HMM 正式骨干")
     parser.add_argument("--config", default="configs/douban-imdb/bert&clip.yaml")
-    parser.add_argument("--output", default="results/model_inventory.json")
+    parser.add_argument("--output")
     args = parser.parse_args()
 
     os.environ["HF_HUB_OFFLINE"] = "1"
@@ -121,7 +121,12 @@ def main() -> None:
     del image
     gc.collect()
 
-    target = _output_path(args.output)
+    output_root = Path(config["project"]["output_root"]).resolve()
+    target = (
+        _output_path(args.output, output_root)
+        if args.output
+        else output_root / "results" / "model_inventory.json"
+    )
     payload = {
         "verified_offline": True,
         "models_root": str(Path(config["models"]["root"])),

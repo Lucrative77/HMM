@@ -38,6 +38,13 @@ def main() -> None:
         raise RuntimeError("评估要求 GPU；请先通过指定 srun 命令申请 GPU")
     seed_everything(int(config["seed"]), bool(config["runtime"].get("deterministic", True)))
     checkpoint = Path(args.checkpoint).expanduser().resolve()
+    configured_output_root = Path(config["project"]["output_root"]).resolve()
+    try:
+        checkpoint.relative_to(configured_output_root)
+    except ValueError as exc:
+        raise ValueError(
+            f"checkpoint 必须位于当前实验输出目录 {configured_output_root}: {checkpoint}"
+        ) from exc
     run_dir = checkpoint.parent.parent if checkpoint.parent.name == "checkpoint" else checkpoint.parent
     results_dir = run_dir / "results"
     results_dir.mkdir(parents=True, exist_ok=True)
@@ -58,6 +65,9 @@ def main() -> None:
         model,
         expected_metadata={
             "dataset_name": str(config["project"]["dataset_name"]),
+            "experiment_name": str(config["project"]["experiment_name"]),
+            "model_mode": str(config["project"]["mode"]),
+            "feature_cache_format": str(config["features"]["format"]),
             "pair_split_fingerprints": fingerprints,
         },
     )

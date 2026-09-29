@@ -54,9 +54,11 @@ def select_validation_threshold(
     candidates.append(float(np.nextafter(values.max(), np.inf)))
 
     if criterion == "max_f1_then_accuracy":
-        ranking: RankingFn = lambda m, t: (m.f1, m.accuracy, t)
+        def ranking(m: BinaryMetrics, t: float) -> tuple[float, float, float]:
+            return (m.f1, m.accuracy, t)
     elif criterion == "max_accuracy":
-        ranking = lambda m, t: (m.accuracy, m.f1, t)
+        def ranking(m: BinaryMetrics, t: float) -> tuple[float, float, float]:
+            return (m.accuracy, m.f1, t)
     else:  # youden_j: 最大化 sensitivity + specificity - 1，平衡召回与特异度
         n_positive = float(np.count_nonzero(truth == 1))
         n_negative = float(truth.size - n_positive)

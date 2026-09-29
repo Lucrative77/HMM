@@ -47,6 +47,19 @@ def main() -> None:
             "test_pairs": args.test_pairs,
         },
     )
+    output_dir = (
+        Path(args.output_dir).expanduser().resolve()
+        if args.output_dir
+        else Path(config["project"]["output_root"]) / "preflight" / "results"
+    )
+    output_root = Path(config["project"]["output_root"]).resolve()
+    try:
+        output_dir.relative_to(output_root)
+    except ValueError as exc:
+        raise ValueError(f"检查报告必须写入当前实验输出目录 {output_root}: {output_dir}") from exc
+    output_dir.mkdir(parents=True, exist_ok=True)
+    print(f"开始只读检查数据，报告目录：{output_dir}", flush=True)
+    print("正在读取演员并核验媒体路径；图片解码可能需要较长时间……", flush=True)
     actors = load_actor_repository(config, verify_images=not args.skip_image_decode)
     source = config["project"]["source_platform"]
     target = config["project"]["target_platform"]
@@ -54,16 +67,6 @@ def main() -> None:
     graphs = load_graphs(config, actors)
     schema = build_schema_report(config)
     integrity = build_integrity_report(actors, graphs, splits)
-    output_dir = (
-        Path(args.output_dir).expanduser().resolve()
-        if args.output_dir
-        else Path(config["project"]["output_root"]) / "preflight" / "results"
-    )
-    project_root = Path(config["_project_root"])
-    try:
-        output_dir.relative_to(project_root)
-    except ValueError as exc:
-        raise ValueError(f"检查报告必须写入 HMM 目录内: {output_dir}") from exc
     write_reports(schema, integrity, output_dir)
     assert_no_pair_leakage(splits)
     print(f"数据检查通过：{output_dir / 'data_integrity_report.json'}")

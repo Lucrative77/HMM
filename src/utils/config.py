@@ -116,7 +116,13 @@ def load_config(
             f"配置文件名必须与 experiment.name 一致: {config_path.stem!r} != {experiment_name!r}"
         )
 
-    required_paths = ("dataset_root", "models_root", "processed_root", "output_root")
+    required_paths = (
+        "dataset_root",
+        "models_root",
+        "processed_root",
+        "output_root",
+        "groundtruth_pairs",
+    )
     missing_paths = [key for key in required_paths if not paths.get(key)]
     if missing_paths:
         raise ValueError(f"paths 缺少必填路径: {missing_paths}")
@@ -135,12 +141,23 @@ def load_config(
         raise ValueError(f"输出目录禁止位于只读数据集内: {resolved_output_root}")
     if not _is_relative_to(resolved_output_root, project_root):
         raise ValueError(f"项目产物必须位于 HMM 目录内: {resolved_output_root}")
+    expected_output_root = (project_root / "outputs" / dataset_name / experiment_name).resolve()
+    if resolved_output_root != expected_output_root:
+        raise ValueError(
+            "输出目录必须与数据集和配置名一一对应: "
+            f"期望 {expected_output_root}，实际 {resolved_output_root}"
+        )
 
     processed_root = _resolve_from(project_root, paths["processed_root"])
     if _is_relative_to(processed_root, data_root):
         raise ValueError(f"编码产物禁止位于只读数据集内: {processed_root}")
     if not _is_relative_to(processed_root, project_root):
         raise ValueError(f"编码产物必须位于 HMM 目录内: {processed_root}")
+    expected_processed_root = (project_root / "processed" / dataset_name).resolve()
+    if processed_root != expected_processed_root:
+        raise ValueError(
+            f"processed_root 必须为 {expected_processed_root}，实际为 {processed_root}"
+        )
 
     models_root = _resolve_from(project_root, paths["models_root"])
     if models_root != MODELS_ROOT.resolve():
@@ -156,11 +173,34 @@ def load_config(
         raise ValueError("特征缓存禁止写入数据集目录")
     if not _is_relative_to(feature_cache_dir, processed_root):
         raise ValueError("特征缓存必须位于 paths.processed_root 内")
+    expected_feature_cache = (processed_root / experiment_name / "features").resolve()
+    if feature_cache_dir != expected_feature_cache:
+        raise ValueError(
+            f"特征缓存必须与配置一一对应: 期望 {expected_feature_cache}，实际 {feature_cache_dir}"
+        )
     features["cache_dir"] = str(feature_cache_dir)
     if _is_relative_to(node2vec_dir, data_root):
         raise ValueError("Node2Vec 产物禁止写入数据集目录")
     if not _is_relative_to(node2vec_dir, processed_root):
         raise ValueError("Node2Vec 产物必须位于 paths.processed_root 内")
+    expected_node2vec_dir = (processed_root / experiment_name / "node2vec").resolve()
+    if node2vec_dir != expected_node2vec_dir:
+        raise ValueError(
+            f"Node2Vec 目录必须与配置一一对应: 期望 {expected_node2vec_dir}，实际 {node2vec_dir}"
+        )
+
+    preprocessing = config.get("preprocessing", {})
+    forbidden_limits = [
+        key
+        for key in ("max_text_units_per_user", "max_images_per_user", "max_videos_per_user")
+        if preprocessing.get(key) is not None
+    ]
+    if forbidden_limits:
+        raise ValueError(f"当前项目禁止限制文本、图片或视频数量: {forbidden_limits}")
+
+    precision = str(config.get("runtime", {}).get("mixed_precision_dtype", "auto"))
+    if precision not in {"auto", "float16", "bfloat16"}:
+        raise ValueError("runtime.mixed_precision_dtype 只能为 auto、float16 或 bfloat16")
 
     config["_config_path"] = str(config_path)
     config["_project_root"] = str(project_root)

@@ -22,6 +22,22 @@ from .negative_sampler import EpochNegativeSampler, batch_triplets
 LOGGER = logging.getLogger("hmm.trainer")
 
 
+def _resolve_amp_dtype(config: Mapping[str, Any], device: torch.device) -> torch.dtype:
+    requested = str(config.get("runtime", {}).get("mixed_precision_dtype", "auto"))
+    if device.type != "cuda":
+        return torch.float32
+    major, _ = torch.cuda.get_device_capability(device)
+    if requested == "auto":
+        return torch.bfloat16 if major >= 8 else torch.float16
+    if requested == "bfloat16":
+        if major < 8:
+            raise RuntimeError("当前 GPU 不支持 BF16，请使用 mixed_precision_dtype: auto 或 float16")
+        return torch.bfloat16
+    if requested == "float16":
+        return torch.float16
+    raise ValueError(f"不支持的 mixed_precision_dtype: {requested!r}")
+
+
 class HMMTrainer:
     def __init__(
         self,
@@ -42,6 +58,9 @@ class HMMTrainer:
         self.device = device
         self.checkpoint_metadata = {
             "dataset_name": str(config["project"]["dataset_name"]),
+            "experiment_name": str(config["project"]["experiment_name"]),
+            "model_mode": str(config["project"]["mode"]),
+            "feature_cache_format": str(config["features"]["format"]),
             "pair_split_fingerprints": dict(config.get("_pair_split_fingerprints", {})),
         }
         training = config["training"]
@@ -50,7 +69,20 @@ class HMMTrainer:
             weight_decay=float(training["weight_decay"]),
         )
         self.amp_enabled = bool(training["mixed_precision"] and device.type == "cuda")
-        self.scaler = torch.amp.GradScaler("cuda", enabled=self.amp_enabled)
+        self.amp_dtype = _resolve_amp_dtype(config, device)
+        scaler_enabled = self.amp_enabled and self.amp_dtype == torch.float16
+        self.scaler = torch.amp.GradScaler("cuda", enabled=scaler_enabled)
+        if device.type == "cuda":
+            major, _ = torch.cuda.get_device_capability(device)
+            torch.backends.cuda.matmul.allow_tf32 = major >= 8
+            torch.backends.cudnn.allow_tf32 = major >= 8
+        LOGGER.info(
+            "mixed_precision enabled=%s dtype=%s grad_scaler=%s gpu=%s",
+            self.amp_enabled,
+            self.amp_dtype,
+            scaler_enabled,
+            torch.cuda.get_device_name(device) if device.type == "cuda" else "cpu",
+        )
         self.negative_sampler = EpochNegativeSampler(
             train_pairs,
             int(config["seed"]),
@@ -142,7 +174,7 @@ class HMMTrainer:
             try:
                 with torch.autocast(
                     device_type=self.device.type,
-                    dtype=torch.float16,
+                    dtype=self.amp_dtype,
                     enabled=self.amp_enabled,
                 ):
                     embeddings, stats, _ = self.model.encode_users(records)

@@ -17,5 +17,4 @@ scipy==1.13.1
 PyYAML==6.0.2
 Pillow==11.0.0
 tqdm==4.67.0
-opencv-python-headless==4.10.0.84
 requests==2.32.3

@@ -160,10 +160,23 @@ def main() -> None:
     seed_everything(int(config["seed"]), True)
 
     cache_dir = Path(args.cache_dir or config["features"]["cache_dir"]).expanduser().resolve()
+    expected_cache_dir = Path(config["features"]["cache_dir"]).resolve()
+    if cache_dir != expected_cache_dir:
+        raise ValueError(
+            f"特征缓存必须与配置一一对应: 期望 {expected_cache_dir}，实际 {cache_dir}"
+        )
+    text_model_path = Path(args.text_model_path).expanduser().resolve()
+    models_root = Path(config["models"]["root"]).resolve()
+    try:
+        text_model_path.relative_to(models_root)
+    except ValueError as exc:
+        raise ValueError(f"文本模型必须位于 UIL/Models: {text_model_path}") from exc
+    if not text_model_path.exists():
+        raise FileNotFoundError(f"文本模型路径不存在: {text_model_path}")
     store = FeatureCacheStore(cache_dir, expected_format=str(config["features"]["format"]))
-    model_name = args.text_model_name or Path(args.text_model_path).name
+    model_name = args.text_model_name or text_model_path.name
 
-    encoder = build_text_encoder(config, args.text_model_path).to(device)
+    encoder = build_text_encoder(config, str(text_model_path)).to(device)
     encoder.eval()
     batch_size = int(config["model"]["encoder_batch_size"]["text"])
     logging.info("text_encoder=%s pooling=%s dim=%d", model_name, encoder.pooling_used, encoder.output_dim)

@@ -7,62 +7,21 @@ UIL/
 ├── Dataset/                              # 只读数据集
 │   ├── douban-imdb/{douban,imdb,pairs}/
 │   └── allocine-kinopoisk/{allocine,kinopoisk,pairs}/
-├── Models/                               # 共享预训练模型
+├── Models/                               # 所有预训练模型
 └── HMM/
     ├── configs/
     │   ├── douban-imdb/
-    │   │   ├── bert&clip.yaml
-    │   │   ├── bert-base-multilingual-cased&m-clip.yaml
-    │   │   └── xlm-r&m-clip.yaml
     │   └── allocine-kinopoisk/
-    │       ├── bert&clip.yaml
-    │       ├── bert-base-multilingual-cased&m-clip.yaml
-    │       └── xlm-r&m-clip.yaml
-    ├── scripts/                           # 数据检查、编码、训练和评估入口
-    ├── slurm/                             # 六个实验的 sbatch 作业脚本及日志
-    ├── src/                               # HMM 核心代码
-    ├── processed/<数据集>/<配置>/         # 特征与 Node2Vec
-    └── outputs/<数据集>/<配置>/           # checkpoint、结果和日志
+    ├── scripts/                          # 检查、编码、训练和评估入口
+    ├── slurm/
+    │   ├── douban-imdb/                  # 三个实验的批处理脚本
+    │   └── allocine-kinopoisk/            # 三个实验的批处理脚本
+    ├── src/                              # 核心代码
+    ├── processed/<数据集>/<配置名>/       # 特征和 Node2Vec
+    └── outputs/<数据集>/<配置名>/         # checkpoint、结果和全部日志
 ```
 
-## 服务器运行
-
-### 1. 环境与模型
-
-在登录节点执行：
-
-```bash
-cd /public/home/robertchen/tlx20254227039/UIL/HMM
-bash scripts/setup_env.sh
-
-source /public/home/robertchen/anaconda3/etc/profile.d/conda.sh
-conda activate tlx-bl2
-python scripts/download_models.py
-python scripts/download_models_crosslingual.py
-```
-
-模型已经下载完整时，可以跳过两个下载命令。
-
-### 2. 申请 GPU
-
-```bash
-srun -N 1 -n 1 -c 6 -p batch --gres=gpu:1 --pty /bin/bash
-cd /public/home/robertchen/tlx20254227039/UIL/HMM
-source /public/home/robertchen/anaconda3/etc/profile.d/conda.sh
-conda activate tlx-bl2
-nvidia-smi
-python -c 'import torch; print(torch.__version__, torch.version.cuda, torch.cuda.get_device_name(0)); assert torch.cuda.is_available()'
-```
-
-### 3. 选择配置
-
-例如运行 AlloCiné–Kinopoisk 的 XLM-R + M-CLIP：
-
-```bash
-CONFIG='configs/allocine-kinopoisk/xlm-r&m-clip.yaml'
-```
-
-数据集目录可以替换为 `douban-imdb`，配置名可以使用以下任一名称：
+每个数据集包含以下三份配置：
 
 ```text
 bert&clip.yaml
@@ -70,39 +29,98 @@ bert-base-multilingual-cased&m-clip.yaml
 xlm-r&m-clip.yaml
 ```
 
-### 4. 检查、编码和训练
+## 服务器运行
+
+服务器项目目录：
 
 ```bash
+cd /public/home/robertchen/tlx20254227039/UIL/HMM
+```
+
+### 1. 准备 tlx-bl2 环境
+
+在登录节点执行：
+
+```bash
+bash scripts/setup_env.sh
+source /public/home/robertchen/anaconda3/etc/profile.d/conda.sh
+conda activate tlx-bl2
+python -m pip check
+```
+
+### 2. 下载并检查模型
+
+模型已经完整保存在 `UIL/Models/` 时，只运行最后的检查命令即可。需要下载时，代理变量只能在当前登录节点 Shell 中临时设置：
+
+```bash
+export http_proxy=http://127.0.0.1:10808
+export https_proxy=http://127.0.0.1:10808
+python scripts/download_models.py
+python scripts/download_models_crosslingual.py
+unset http_proxy
+unset https_proxy
+
+python scripts/verify_models.py \
+  --config 'configs/douban-imdb/bert&clip.yaml' \
+  --output 'outputs/douban-imdb/bert&clip/results/model_inventory.json'
+```
+
+### 3. 交互式运行一个实验
+
+环境、依赖和模型准备完成后申请 GPU，不指定显卡型号：
+
+```bash
+srun -N 1 -n 1 -c 6 -p batch --gres=gpu:1 --time=3-00:00:00 --pty /bin/bash
+cd /public/home/robertchen/tlx20254227039/UIL/HMM
+source /public/home/robertchen/anaconda3/etc/profile.d/conda.sh
+conda activate tlx-bl2
+nvidia-smi
+```
+
+选择配置并依次执行：
+
+```bash
+CONFIG='configs/douban-imdb/bert&clip.yaml'
 python scripts/inspect_data.py --config "${CONFIG}"
 python scripts/encode_features.py --config "${CONFIG}" --device cuda
 bash scripts/run_hmm.sh "${CONFIG}"
 ```
 
-训练、验证或测试文件发生变化后必须重新训练；程序会比较划分指纹并拒绝使用旧 checkpoint。
+训练脚本使用训练集更新参数、验证集选择 checkpoint 和阈值，最后自动在测试集输出指标。数据划分变化后，旧 checkpoint 会因划分指纹不一致而被拒绝。
 
-训练过程使用验证集选择阈值和最佳 checkpoint，随后自动在测试集计算 Accuracy、Precision、Recall 和 F1。结果位于：
+### 4. 提交六个 Slurm 实验
+
+每个作业会执行数据检查、特征编码、训练、验证和测试。作业日志保存在对应实验的 `outputs/<数据集>/<配置名>/logs/slurm-<作业ID>.log`。
+
+```bash
+sbatch 'slurm/douban-imdb/bert&clip.slurm'
+sbatch 'slurm/douban-imdb/bert-base-multilingual-cased&m-clip.slurm'
+sbatch 'slurm/douban-imdb/xlm-r&m-clip.slurm'
+sbatch 'slurm/allocine-kinopoisk/bert&clip.slurm'
+sbatch 'slurm/allocine-kinopoisk/bert-base-multilingual-cased&m-clip.slurm'
+sbatch 'slurm/allocine-kinopoisk/xlm-r&m-clip.slurm'
+```
+
+查看队列和日志：
+
+```bash
+squeue -u "$USER" -o "%.18i %.28j %.2t %.10M %.10l %R"
+tail -f 'outputs/douban-imdb/bert&clip/logs/slurm-<作业ID>.log'
+```
+
+### 5. 输出位置
 
 ```text
 outputs/<数据集>/<配置名>/checkpoint/best_model.pt
-outputs/<数据集>/<配置名>/results/
-outputs/<数据集>/<配置名>/logs/
+outputs/<数据集>/<配置名>/results/test_metrics.json
+outputs/<数据集>/<配置名>/results/test_predictions.csv
+outputs/<数据集>/<配置名>/logs/train.log
 ```
 
-仅在已有 checkpoint 尚未生成测试结果时，可单独评估：
+如果训练已完成但测试结果尚未生成，可单独执行：
 
 ```bash
 python scripts/evaluate_hmm.py \
-  --config "${CONFIG}" \
-  --checkpoint 'outputs/allocine-kinopoisk/xlm-r&m-clip/checkpoint/best_model.pt'
-```
-
-### 5. 提交全部六个实验
-
-```bash
-sbatch slurm/douban_imdb_bert_clip.sbatch
-sbatch slurm/douban_imdb_mbert_mclip.sbatch
-sbatch slurm/douban_imdb_xlmr_mclip.sbatch
-sbatch slurm/allocine_kinopoisk_bert_clip.sbatch
-sbatch slurm/allocine_kinopoisk_mbert_mclip.sbatch
-sbatch slurm/allocine_kinopoisk_xlmr_mclip.sbatch
+  --config 'configs/douban-imdb/bert&clip.yaml' \
+  --checkpoint 'outputs/douban-imdb/bert&clip/checkpoint/best_model.pt'
 ```

@@ -21,9 +21,6 @@ venv/
 # Generated HMM artifacts (Dataset is always external and read-only)
 /processed/
 /outputs/
-/logs/
-/cache/
-/results/
 
 # Scheduler and console logs
 *.out

@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-import hashlib
 import json
-import random
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
@@ -12,6 +10,9 @@ from PIL import Image, UnidentifiedImageError
 from utils.config import data_path
 
 SUPPORTED_IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp"}
+FORBIDDEN_TEXT_FIELDS = frozenset(
+    {"attribute", "attributes", "intro", "awards", "trivia", "topics", "text"}
+)
 
 
 @dataclass(frozen=True)
@@ -70,16 +71,6 @@ def _is_relative_to(path: Path, parent: Path) -> bool:
         return False
 
 
-def _stable_sample(values: Sequence[Path], limit: int | None, seed: int, key: str) -> tuple[Path, ...]:
-    ordered = tuple(sorted(values))
-    if limit is None or limit <= 0 or len(ordered) <= limit:
-        return ordered
-    digest = hashlib.sha256(f"{seed}:{key}".encode("utf-8")).digest()
-    rng = random.Random(int.from_bytes(digest[:8], "big"))
-    indices = sorted(rng.sample(range(len(ordered)), limit))
-    return tuple(ordered[index] for index in indices)
-
-
 def image_is_decodable(path: Path) -> bool:
     if path.suffix.lower() not in SUPPORTED_IMAGE_SUFFIXES or not path.is_file():
         return False
@@ -106,60 +97,37 @@ def _normalize_text_sequence(
     field_name: str,
 ) -> tuple[str, ...]:
     if value is None:
-        return ()
-    if isinstance(value, str):
-        return (value.strip(),) if value.strip() else ()
-    if isinstance(value, (str, bytes)) or not isinstance(value, Sequence):
-        raise ValueError(f"{source}:{line_number} {field_name} 必须是字符串或数组")
+        raise ValueError(f"{source}:{line_number} {field_name} 不能为 null，缺少文本应使用空数组")
+    if not isinstance(value, list):
+        raise ValueError(f"{source}:{line_number} {field_name} 必须是字符串数组")
     normalized: list[str] = []
     for item in value:
-        if item is None:
-            continue
         if not isinstance(item, str):
             raise ValueError(f"{source}:{line_number} {field_name} 数组元素必须是字符串")
         text = item.strip()
-        if text:
-            normalized.append(text)
+        if not text or text.casefold() == "null":
+            raise ValueError(
+                f"{source}:{line_number} {field_name} 不允许 null、空字符串或字符串 'null'"
+            )
+        normalized.append(text)
     return tuple(normalized)
 
 
 def build_text_units(
     raw: Mapping[str, Any],
     fields: Mapping[str, str],
-    limit: int | None,
-    overflow: str,
     source: Path,
     line_number: int,
 ) -> tuple[tuple[str, ...], int]:
     texts_field = fields.get("texts", "texts")
-    if texts_field in raw:
-        units = list(
-            _normalize_text_sequence(raw.get(texts_field), source, line_number, texts_field)
+    forbidden = sorted(FORBIDDEN_TEXT_FIELDS.intersection(raw))
+    if forbidden:
+        raise ValueError(
+            f"{source}:{line_number} 禁止使用独立旧文本字段: {forbidden}；只能读取 {texts_field}"
         )
-    else:
-        # 兼容旧数据：intro + awards，或 text 字符串/对象。
-        introduction = raw.get(fields.get("introduction", "intro"), "")
-        awards = raw.get(fields.get("awards", "awards"))
-        if (not introduction and awards is None) and "text" in raw:
-            text = raw["text"]
-            if isinstance(text, str):
-                introduction = text
-            elif isinstance(text, Mapping):
-                introduction = text.get("introduction", text.get("intro", ""))
-                awards = text.get("awards")
-            elif text is not None:
-                raise ValueError(f"{source}:{line_number} text 必须是字符串或对象")
-        units = list(
-            _normalize_text_sequence(introduction, source, line_number, "intro")
-        )
-        units.extend(_normalize_text_sequence(awards, source, line_number, "awards"))
-    if limit is None or limit <= 0 or len(units) <= limit:
-        return tuple(units), 0
-    if overflow == "preserve":
-        return tuple(units), 0
-    if overflow != "truncate":
-        raise ValueError(f"不支持的文本超限策略: {overflow}")
-    return tuple(units[:limit]), len(units) - limit
+    if texts_field not in raw:
+        raise ValueError(f"{source}:{line_number} 缺少必填字段 {texts_field}")
+    return _normalize_text_sequence(raw[texts_field], source, line_number, texts_field), 0
 
 
 def _resolve_media_paths(
@@ -190,8 +158,6 @@ def load_actor_file(
     expected_platform: str,
     dataset_root: Path,
     fields: Mapping[str, str],
-    preprocessing: Mapping[str, Any],
-    seed: int,
     verify_images: bool = True,
 ) -> list[ActorRecord]:
     if not path.is_file():
@@ -210,13 +176,9 @@ def load_actor_file(
                 raise ValueError(f"{path}:{line_number} actor_id 不能为空")
             if platform != expected_platform:
                 raise ValueError(f"{path}:{line_number} 平台 {platform} 与预期 {expected_platform} 不一致")
-            max_text_units_value = preprocessing.get("max_text_units_per_user")
-            max_text_units = None if max_text_units_value is None else int(max_text_units_value)
             text_units, truncated = build_text_units(
                 raw,
                 fields,
-                max_text_units,
-                str(preprocessing.get("text_overflow", "truncate")),
                 path,
                 line_number,
             )
@@ -233,9 +195,6 @@ def load_actor_file(
             invalid_images = tuple(
                 image_path for image_path in declared_images if image_path not in valid_image_set
             )
-            max_images_value = preprocessing.get("max_images_per_user")
-            max_images = None if max_images_value is None else int(max_images_value)
-            sampled_images = _stable_sample(valid_images, max_images, seed, f"{actor_id}:images")
             declared_videos = _resolve_media_paths(
                 raw.get(fields.get("videos", "videos")),
                 dataset_root,
@@ -243,20 +202,26 @@ def load_actor_file(
                 line_number,
                 fields.get("videos", "videos"),
             )
-            valid_videos = tuple(video for video in declared_videos if video.is_dir() or video.is_file())
+            valid_videos = tuple(video for video in declared_videos if video.is_dir())
             valid_video_set = set(valid_videos)
             invalid_videos = tuple(video for video in declared_videos if video not in valid_video_set)
-            max_videos_value = preprocessing.get("max_videos_per_user")
-            max_videos = None if max_videos_value is None else int(max_videos_value)
-            sampled_videos = _stable_sample(valid_videos, max_videos, seed, f"{actor_id}:videos")
+            raw_name = raw.get(fields["name"])
+            if raw_name is None:
+                name = ""
+            elif not isinstance(raw_name, str) or not raw_name.strip() or raw_name.strip().casefold() == "null":
+                raise ValueError(
+                    f"{path}:{line_number} name 缺失时必须使用 JSON null，不能使用空字符串或 'null'"
+                )
+            else:
+                name = raw_name.strip()
             records.append(
                 ActorRecord(
                     actor_id=actor_id,
-                    name=str(raw.get(fields["name"], "")).strip(),
+                    name=name,
                     platform=platform,
                     text_units=text_units,
-                    image_paths=sampled_images,
-                    video_paths=sampled_videos,
+                    image_paths=valid_images,
+                    video_paths=valid_videos,
                     declared_image_count=len(declared_images),
                     declared_video_count=len(declared_videos),
                     invalid_image_paths=invalid_images,
@@ -270,16 +235,14 @@ def load_actor_file(
 def load_actor_repository(config: Mapping[str, Any], verify_images: bool = True) -> ActorRepository:
     root = Path(config["project"]["data_root"])
     fields = config["fields"]["actor"]
-    preprocessing = config["preprocessing"]
-    seed = int(config["seed"])
     source_platform = config["project"]["source_platform"]
     target_platform = config["project"]["target_platform"]
     records = load_actor_file(
-        data_path(config, "source_actors"), source_platform, root, fields, preprocessing, seed, verify_images
+        data_path(config, "source_actors"), source_platform, root, fields, verify_images
     )
     records.extend(
         load_actor_file(
-            data_path(config, "target_actors"), target_platform, root, fields, preprocessing, seed, verify_images
+            data_path(config, "target_actors"), target_platform, root, fields, verify_images
         )
     )
     return ActorRepository(records)

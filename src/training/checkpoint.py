@@ -72,8 +72,8 @@ def load_checkpoint(
         expected = dict(expected_metadata)
         if actual_metadata != expected:
             raise ValueError(
-                "checkpoint 的数据集或 train/val/test 划分与当前配置不一致；"
-                "数据划分修改后必须重新训练，不能继续使用旧 checkpoint。"
+                "checkpoint 的数据集、实验配置、特征格式或 train/val/test 划分"
+                "与当前配置不一致；必须重新训练，不能继续使用旧 checkpoint。"
             )
     model.load_state_dict(checkpoint["model"])
     if optimizer is not None and "optimizer" in checkpoint:

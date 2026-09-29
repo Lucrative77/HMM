@@ -21,7 +21,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from utils.config import apply_path_overrides, load_config, load_model_paths
+from utils.config import load_config, load_model_paths
 from data.actor_dataset import load_actor_repository
 from data.graph_loader import load_graphs
 from data.pair_dataset import load_pair_splits
@@ -77,6 +77,9 @@ def main() -> None:
         model,
         expected_metadata={
             "dataset_name": str(config["project"]["dataset_name"]),
+            "experiment_name": str(config["project"]["experiment_name"]),
+            "model_mode": str(config["project"]["mode"]),
+            "feature_cache_format": str(config["features"]["format"]),
             "pair_split_fingerprints": pair_split_fingerprints(splits),
         },
     )

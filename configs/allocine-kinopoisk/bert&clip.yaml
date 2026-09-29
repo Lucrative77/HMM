@@ -15,7 +15,7 @@ data:
 
 features:
   enabled: true
-  format: hmm_raw_modal_features_v5_hf_clip_unbounded_bert_clip
+  format: hmm_raw_modal_features_v6_clip_segments_hf_clip_unbounded_bert_clip
   cache_dir: "processed/allocine-kinopoisk/bert&clip/features"
   dtype: float16
 
@@ -28,6 +28,7 @@ paths:
   target_actors: kinopoisk/actors.jsonl
   source_edges: allocine/edges.jsonl
   target_edges: kinopoisk/edges.jsonl
+  groundtruth_pairs: pairs/groundtruth.jsonl
   train_pairs: pairs/train.jsonl
   val_pairs: pairs/val.jsonl
   test_pairs: pairs/test.jsonl
@@ -43,16 +44,18 @@ fields:
     videos: videos
   edge:
     center_id: center_id
-    center_name: center_name
     neighbors: neighbors
     weights: weights
   pair:
     source_id: id1
     target_id: id2
     label: label
+  groundtruth:
+    source_id: allocine_id
+    target_id: kinopoisk_id
+    label: label
 
 preprocessing:
-  text_overflow: preserve
   deterministic_sampling: true
   video_padding: last
   max_tuples_per_user: 64
@@ -158,7 +161,7 @@ evaluation:
 runtime:
   device: cuda
   require_cuda: true
-  mixed_precision_dtype: float16
+  mixed_precision_dtype: auto
   verify_images_during_training: false
   deterministic: true
   num_workers: 0
