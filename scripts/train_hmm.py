@@ -35,6 +35,7 @@ from models.hmm import HMMModel
 from utils.reproducibility import capture_environment, seed_everything
 from training.node2vec import train_or_load_node2vec
 from training.trainer import HMMTrainer
+from training.checkpoint import save_selected_threshold
 
 
 def parse_args() -> argparse.Namespace:
@@ -129,27 +130,42 @@ def final_evaluation(
     actor_batch_size = int(config["evaluation"]["actor_batch_size"])
     validation_ids = [actor_id for pair in validation_pairs for actor_id in (pair.source_id, pair.target_id)]
     validation_cache = encode_actor_cache(model, actors, validation_ids, actor_batch_size)
-    validation_scores = score_pairs(model, validation_pairs, validation_cache)
-    criterion = str(config["evaluation"].get("threshold_criterion", "max_f1_then_accuracy"))
+    validation_probabilities = score_pairs(model, validation_pairs, validation_cache)
+    criterion = str(config["evaluation"].get("threshold_criterion", "max_accuracy_then_f1"))
     selection = select_validation_threshold(
-        [pair.label for pair in validation_pairs], validation_scores, criterion=criterion
+        [pair.label for pair in validation_pairs], validation_probabilities, criterion=criterion
     )
     threshold = float(selection.threshold)
+    best_checkpoint = run_dir / "checkpoint" / "best_model.pt"
+    save_selected_threshold(
+        best_checkpoint,
+        threshold,
+        selection.metrics.to_dict(),
+        criterion,
+    )
     save_json(
         {
             "selection_split": "validation",
             "criterion": criterion,
             "threshold": threshold,
+            "validation_metrics": selection.metrics.to_dict(),
         },
         results_dir / "threshold.json",
     )
-    save_predictions(results_dir / "val_predictions.csv", validation_pairs, validation_scores, threshold)
+    save_predictions(
+        results_dir / "val_predictions.csv",
+        validation_pairs,
+        validation_probabilities,
+        threshold,
+    )
 
     test_ids = [actor_id for pair in test_pairs for actor_id in (pair.source_id, pair.target_id)]
     test_cache = encode_actor_cache(model, actors, test_ids, actor_batch_size)
-    test_scores = score_pairs(model, test_pairs, test_cache)
-    result = evaluate_pairs(test_pairs, test_scores, threshold)
-    save_predictions(results_dir / "test_predictions.csv", test_pairs, test_scores, threshold)
+    test_probabilities = score_pairs(model, test_pairs, test_cache)
+    result = evaluate_pairs(test_pairs, test_probabilities, threshold)
+    save_predictions(
+        results_dir / "test_predictions.csv", test_pairs, test_probabilities, threshold
+    )
     metrics = {
         "dataset": config["project"]["dataset_name"],
         "model": config["project"]["model_label"],

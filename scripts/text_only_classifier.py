@@ -37,7 +37,7 @@ def score_pairs(
     pairs: list[PairRecord],
 ) -> list[float]:
     return [
-        float((features[pair.source_id] * features[pair.target_id]).sum().item())
+        float(torch.sigmoid((features[pair.source_id] * features[pair.target_id]).sum()).item())
         for pair in pairs
     ]
 
@@ -70,7 +70,7 @@ def main() -> None:
     selection = select_validation_threshold(
         [pair.label for pair in splits["validation"]],
         validation_scores,
-        criterion=str(config["evaluation"].get("threshold_criterion", "max_f1_then_accuracy")),
+        criterion=str(config["evaluation"].get("threshold_criterion", "max_accuracy_then_f1")),
     )
     test_scores = score_pairs(features, splits["test"])
     metrics = compute_binary_metrics(

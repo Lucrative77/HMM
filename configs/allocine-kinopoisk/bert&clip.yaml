@@ -141,16 +141,16 @@ training:
   resume_from: null
   early_stopping:
     enabled: true
-    monitor: val_f1
+    monitor: val_loss
     patience: 20
-    mode: max
+    mode: min
 
 ablation:
   disable_adversarial: false
 
 evaluation:
   actor_batch_size: 1
-  threshold_criterion: youden_j
+  threshold_criterion: max_accuracy_then_f1
   positive_label: 1
   metrics:
     - accuracy

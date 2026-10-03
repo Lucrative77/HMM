@@ -86,7 +86,9 @@ python scripts/encode_features.py --config "${CONFIG}" --device cuda
 bash scripts/run_hmm.sh "${CONFIG}"
 ```
 
-训练脚本使用训练集更新参数、验证集选择 checkpoint 和阈值，最后自动在测试集输出指标。数据划分变化后，旧 checkpoint 会因划分指纹不一致而被拒绝。
+`encode_features.py` 会复用完整且兼容的已有缓存；新增、缺失或损坏的 actor 只补充编码。仅在确实需要全部重编码时增加 `--force`。
+
+训练脚本仍使用 BPR 与域对抗损失更新参数，但以验证集 BCE 最低值选择 `best_model.pt`；训练结束后使用最佳模型的验证集概率按 Accuracy、F1、接近 0.5、较小阈值的顺序选择阈值并写回 checkpoint，测试集只读取该阈值。数据划分变化后，旧 checkpoint 会因划分指纹不一致而被拒绝。
 
 ### 4. 提交六个 Slurm 实验
 

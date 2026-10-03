@@ -202,6 +202,14 @@ def load_config(
     if precision not in {"auto", "float16", "bfloat16"}:
         raise ValueError("runtime.mixed_precision_dtype 只能为 auto、float16 或 bfloat16")
 
+    early_stopping = config.get("training", {}).get("early_stopping", {})
+    if early_stopping.get("monitor") != "val_loss" or early_stopping.get("mode") != "min":
+        raise ValueError("所有实验必须使用验证集 BCE（val_loss）最小值选择最佳模型")
+    if config.get("evaluation", {}).get("threshold_criterion") != "max_accuracy_then_f1":
+        raise ValueError(
+            "所有实验必须使用 max_accuracy_then_f1 选择验证集分类阈值"
+        )
+
     config["_config_path"] = str(config_path)
     config["_project_root"] = str(project_root)
     project["experiment_name"] = experiment_name

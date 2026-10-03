@@ -18,7 +18,7 @@ from .binary_metrics import BinaryMetrics, compute_binary_metrics
 @dataclass(frozen=True)
 class EvaluationResult:
     labels: list[int]
-    scores: list[float]
+    probabilities: list[float]
     predictions: list[int]
     metrics: BinaryMetrics
 
@@ -42,33 +42,48 @@ def encode_actor_cache(
     return cache
 
 
+def score_pair_logits(
+    model: HMMModel,
+    pairs: Sequence[PairRecord],
+    cache: Mapping[str, torch.Tensor],
+) -> list[float]:
+    logits: list[float] = []
+    for pair in pairs:
+        logit = model.score(cache[pair.source_id], cache[pair.target_id])
+        logits.append(float(logit.item()))
+    return logits
+
+
+def probabilities_from_logits(logits: Sequence[float]) -> list[float]:
+    values = torch.as_tensor(logits, dtype=torch.float32)
+    return torch.sigmoid(values).tolist()
+
+
 def score_pairs(
     model: HMMModel,
     pairs: Sequence[PairRecord],
     cache: Mapping[str, torch.Tensor],
 ) -> list[float]:
-    scores: list[float] = []
-    for pair in pairs:
-        score = model.score(cache[pair.source_id], cache[pair.target_id])
-        scores.append(float(score.item()))
-    return scores
+    """返回同一人物的正类概率，而不是未经 sigmoid 的余弦 logit。"""
+
+    return probabilities_from_logits(score_pair_logits(model, pairs, cache))
 
 
 def evaluate_pairs(
     pairs: Sequence[PairRecord],
-    scores: Sequence[float],
+    probabilities: Sequence[float],
     threshold: float,
 ) -> EvaluationResult:
     labels = [pair.label for pair in pairs]
-    metrics = compute_binary_metrics(labels, scores, threshold)
-    predictions = (np.asarray(scores) >= threshold).astype(np.int64).tolist()
-    return EvaluationResult(labels, list(scores), predictions, metrics)
+    metrics = compute_binary_metrics(labels, probabilities, threshold)
+    predictions = (np.asarray(probabilities) >= threshold).astype(np.int64).tolist()
+    return EvaluationResult(labels, list(probabilities), predictions, metrics)
 
 
 def save_predictions(
     path: str | Path,
     pairs: Sequence[PairRecord],
-    scores: Sequence[float],
+    probabilities: Sequence[float],
     threshold: float,
 ) -> None:
     output = Path(path)
@@ -76,17 +91,24 @@ def save_predictions(
     with output.open("w", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(
             handle,
-            fieldnames=["source_id", "target_id", "label", "score", "threshold", "prediction"],
+            fieldnames=[
+                "source_id",
+                "target_id",
+                "label",
+                "probability",
+                "threshold",
+                "prediction",
+            ],
         )
         writer.writeheader()
-        for pair, score in zip(pairs, scores, strict=True):
+        for pair, probability in zip(pairs, probabilities, strict=True):
             writer.writerow(
                 {
                     "source_id": pair.source_id,
                     "target_id": pair.target_id,
                     "label": pair.label,
-                    "score": float(score),
+                    "probability": float(probability),
                     "threshold": float(threshold),
-                    "prediction": int(score >= threshold),
+                    "prediction": int(probability >= threshold),
                 }
             )

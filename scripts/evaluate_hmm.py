@@ -12,7 +12,6 @@ from data.graph_loader import load_graphs
 from data.pair_dataset import load_pair_splits
 from data.validators import pair_split_fingerprints
 from evaluation.evaluator import encode_actor_cache, evaluate_pairs, save_predictions, score_pairs
-from evaluation.threshold import select_validation_threshold
 from models.hmm import HMMModel
 from utils.reproducibility import seed_everything
 from training.checkpoint import load_checkpoint
@@ -60,7 +59,7 @@ def main() -> None:
     fingerprints = pair_split_fingerprints(splits)
     graphs = load_graphs(config, actors)
     model = HMMModel(config, load_model_paths(config), graphs).cuda()
-    load_checkpoint(
+    payload = load_checkpoint(
         checkpoint,
         model,
         expected_metadata={
@@ -69,35 +68,34 @@ def main() -> None:
             "model_mode": str(config["project"]["mode"]),
             "feature_cache_format": str(config["features"]["format"]),
             "pair_split_fingerprints": fingerprints,
+            "model_selection": "min_validation_bce",
+            "threshold_selection": "max_accuracy_then_f1_closest_0.5_then_smaller",
         },
     )
     batch_size = int(config["evaluation"]["actor_batch_size"])
-
-    validation_ids = [actor_id for pair in splits["validation"] for actor_id in (pair.source_id, pair.target_id)]
-    validation_cache = encode_actor_cache(model, actors, validation_ids, batch_size)
-    validation_scores = score_pairs(model, splits["validation"], validation_cache)
-    criterion = str(config["evaluation"].get("threshold_criterion", "max_f1_then_accuracy"))
-    selection = select_validation_threshold(
-        [pair.label for pair in splits["validation"]], validation_scores, criterion=criterion
-    )
-    threshold = float(selection.threshold)
+    if "validation_metrics_at_selected_threshold" not in payload:
+        raise RuntimeError(
+            "best_model.pt 尚未写入验证集选出的最终阈值，请使用修改后的训练流程重新训练。"
+        )
+    threshold = float(payload["classification_threshold"])
+    threshold_selection = payload.get("threshold_selection", {})
     save_json(
         {
             "selection_split": "validation",
-            "criterion": criterion,
+            "criterion": threshold_selection.get("criterion", "max_accuracy_then_f1"),
             "threshold": threshold,
+            "validation_metrics": payload["validation_metrics_at_selected_threshold"],
         },
         results_dir / "threshold.json",
-    )
-    save_predictions(
-        results_dir / "val_predictions.csv", splits["validation"], validation_scores, threshold
     )
 
     test_ids = [actor_id for pair in splits["test"] for actor_id in (pair.source_id, pair.target_id)]
     test_cache = encode_actor_cache(model, actors, test_ids, batch_size)
-    test_scores = score_pairs(model, splits["test"], test_cache)
-    result = evaluate_pairs(splits["test"], test_scores, threshold)
-    save_predictions(results_dir / "test_predictions.csv", splits["test"], test_scores, threshold)
+    test_probabilities = score_pairs(model, splits["test"], test_cache)
+    result = evaluate_pairs(splits["test"], test_probabilities, threshold)
+    save_predictions(
+        results_dir / "test_predictions.csv", splits["test"], test_probabilities, threshold
+    )
     metrics = {
         "dataset": config["project"]["dataset_name"],
         "model": config["project"]["model_label"],

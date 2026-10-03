@@ -7,7 +7,7 @@ import numpy as np
 
 from .binary_metrics import BinaryMetrics, compute_binary_metrics
 
-THRESHOLD_CRITERIA = ("max_f1_then_accuracy", "max_accuracy", "youden_j")
+THRESHOLD_CRITERIA = ("max_accuracy_then_f1",)
 
 
 @dataclass(frozen=True)
@@ -15,7 +15,7 @@ class ThresholdSelection:
     threshold: float
     metrics: BinaryMetrics
     selection_split: str = "validation"
-    criterion: str = "max_f1_then_accuracy"
+    criterion: str = "max_accuracy_then_f1"
 
 
 RankingFn = Callable[[BinaryMetrics, float], tuple[float, ...]]
@@ -39,33 +39,34 @@ def _select_by_ranking(
 
 def select_validation_threshold(
     labels: Sequence[int],
-    scores: Sequence[float],
-    criterion: str = "max_f1_then_accuracy",
+    probabilities: Sequence[float],
+    criterion: str = "max_accuracy_then_f1",
 ) -> ThresholdSelection:
     if criterion not in THRESHOLD_CRITERIA:
         raise ValueError(f"未知阈值准则 {criterion!r}，可选: {THRESHOLD_CRITERIA}")
-    values = np.asarray(scores, dtype=np.float64)
+    values = np.asarray(probabilities, dtype=np.float64)
     truth = np.asarray(labels, dtype=np.int64)
     if values.size == 0:
         raise ValueError("验证集不能为空")
     if values.shape != truth.shape:
         raise ValueError("验证集标签与分数形状不一致")
-    candidates = list(np.unique(values))
-    candidates.append(float(np.nextafter(values.max(), np.inf)))
+    if not np.isfinite(values).all():
+        raise ValueError("验证集概率必须全部为有限数值")
+    if np.any((values < 0.0) | (values > 1.0)):
+        raise ValueError("验证集概率必须位于 [0, 1]")
+    if not np.isin(truth, (0, 1)).all():
+        raise ValueError("验证集标签必须为 0 或 1")
 
-    if criterion == "max_f1_then_accuracy":
-        def ranking(m: BinaryMetrics, t: float) -> tuple[float, float, float]:
-            return (m.f1, m.accuracy, t)
-    elif criterion == "max_accuracy":
-        def ranking(m: BinaryMetrics, t: float) -> tuple[float, float, float]:
-            return (m.accuracy, m.f1, t)
-    else:  # youden_j: 最大化 sensitivity + specificity - 1，平衡召回与特异度
-        n_positive = float(np.count_nonzero(truth == 1))
-        n_negative = float(truth.size - n_positive)
+    unique_probabilities = np.unique(values)
+    midpoints = (
+        (unique_probabilities[:-1] + unique_probabilities[1:]) / 2.0
+        if unique_probabilities.size > 1
+        else np.empty(0, dtype=np.float64)
+    )
+    candidates = np.unique(np.concatenate(([0.0], midpoints, [1.0]))).tolist()
 
-        def ranking(m: BinaryMetrics, t: float) -> tuple[float, float, float]:
-            specificity = m.tn / n_negative if n_negative > 0 else 1.0
-            return (m.recall + specificity - 1.0, m.accuracy, t)
+    def ranking(m: BinaryMetrics, t: float) -> tuple[float, float, float, float]:
+        return (m.accuracy, m.f1, -abs(t - 0.5), -t)
 
     threshold, metrics = _select_by_ranking(truth, values, candidates, ranking)
     return ThresholdSelection(threshold=threshold, metrics=metrics, criterion=criterion)

@@ -1,9 +1,9 @@
 #!/usr/bin/env python
 """诊断 HMM 评分的根因：内积 vs 余弦。
 
-用已训练好的 best_model checkpoint 重新编码 val/test 并打分，对比两种打分方式：
-1. 内积 score = (a * b).sum()         —— 当前训练/评估使用的打分
-2. 余弦 score = cos(a, b)             —— 归一化后内积
+用已训练好的 best_model checkpoint 重新编码 val/test 并打分，对比两种 logit：
+1. 内积 logit = (a * b).sum()
+2. 余弦 logit = cos(a, b)             —— 当前训练使用，评估时经 sigmoid 转为概率
 
 同时报告分数分布（均值/标准差/范围），验证"范数膨胀导致分数尺度爆炸"的假设。
 
@@ -26,6 +26,7 @@ from data.actor_dataset import load_actor_repository
 from data.graph_loader import load_graphs
 from data.pair_dataset import load_pair_splits
 from data.validators import pair_split_fingerprints
+from evaluation.binary_metrics import compute_binary_metrics
 from evaluation.evaluator import encode_actor_cache
 from evaluation.threshold import select_validation_threshold
 from models.hmm import HMMModel
@@ -81,11 +82,14 @@ def main() -> None:
             "model_mode": str(config["project"]["mode"]),
             "feature_cache_format": str(config["features"]["format"]),
             "pair_split_fingerprints": pair_split_fingerprints(splits),
+            "model_selection": "min_validation_bce",
+            "threshold_selection": "max_accuracy_then_f1_closest_0.5_then_smaller",
         },
     )
     model.eval()
 
     actor_batch_size = int(config["evaluation"]["actor_batch_size"])
+    validation_thresholds: dict[str, float] = {}
     for split_name in ("validation", "test"):
         pairs = splits[split_name]
         ids = [actor_id for pair in pairs for actor_id in (pair.source_id, pair.target_id)]
@@ -106,11 +110,23 @@ def main() -> None:
         for name, scores in (("内积", inner), ("余弦", cosine)):
             pos = scores[labels == 1]
             neg = scores[labels == 0]
-            sel = select_validation_threshold(labels.tolist(), scores.tolist(), criterion="youden_j")
-            m = sel.metrics
+            probabilities = torch.sigmoid(torch.from_numpy(scores)).numpy()
+            if split_name == "validation":
+                selection = select_validation_threshold(
+                    labels.tolist(),
+                    probabilities.tolist(),
+                    criterion="max_accuracy_then_f1",
+                )
+                validation_thresholds[name] = selection.threshold
+                threshold = selection.threshold
+                metrics = selection.metrics
+            else:
+                threshold = validation_thresholds[name]
+                metrics = compute_binary_metrics(labels, probabilities, threshold)
             print(f"    [{name}] pos {pos.mean():+.3f}±{pos.std():.2f} "
-                  f"neg {neg.mean():+.3f}±{neg.std():.2f} | 阈值 {sel.threshold:+.3f} | "
-                  f"F1={m.f1:.4f} Acc={m.accuracy:.4f} P={m.precision:.4f} R={m.recall:.4f}")
+                  f"neg {neg.mean():+.3f}±{neg.std():.2f} | 阈值 {threshold:+.3f} | "
+                  f"F1={metrics.f1:.4f} Acc={metrics.accuracy:.4f} "
+                  f"P={metrics.precision:.4f} R={metrics.recall:.4f}")
 
 
 if __name__ == "__main__":

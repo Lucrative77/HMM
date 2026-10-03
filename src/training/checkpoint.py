@@ -33,8 +33,9 @@ def save_checkpoint(
     optimizer: torch.optim.Optimizer,
     scaler: torch.amp.GradScaler,
     epoch: int,
-    best_f1: float,
+    best_validation_loss: float,
     best_epoch: int,
+    bad_epochs: int,
     history: list[dict[str, Any]],
     metadata: Mapping[str, Any] | None = None,
 ) -> None:
@@ -47,8 +48,10 @@ def save_checkpoint(
             "optimizer": optimizer.state_dict(),
             "scaler": scaler.state_dict(),
             "epoch": int(epoch),
-            "best_f1": float(best_f1),
+            "best_validation_loss": float(best_validation_loss),
             "best_epoch": int(best_epoch),
+            "bad_epochs": int(bad_epochs),
+            "classification_threshold": 0.5,
             "history": history,
             "rng_state": _rng_state(),
             "metadata": dict(metadata or {}),
@@ -56,6 +59,30 @@ def save_checkpoint(
         temporary,
     )
     temporary.replace(output)
+
+
+def save_selected_threshold(
+    path: str | Path,
+    threshold: float,
+    validation_metrics: Mapping[str, float | int],
+    criterion: str,
+) -> None:
+    """将最佳模型在验证集上选出的最终阈值原子写回 checkpoint。"""
+
+    selected = float(threshold)
+    if not 0.0 <= selected <= 1.0:
+        raise ValueError(f"classification_threshold 必须位于 [0, 1]: {selected}")
+    checkpoint_path = Path(path)
+    payload = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+    payload["classification_threshold"] = selected
+    payload["threshold_selection"] = {
+        "selection_split": "validation",
+        "criterion": str(criterion),
+    }
+    payload["validation_metrics_at_selected_threshold"] = dict(validation_metrics)
+    temporary = checkpoint_path.with_suffix(checkpoint_path.suffix + ".tmp")
+    torch.save(payload, temporary)
+    temporary.replace(checkpoint_path)
 
 
 def load_checkpoint(
@@ -72,7 +99,7 @@ def load_checkpoint(
         expected = dict(expected_metadata)
         if actual_metadata != expected:
             raise ValueError(
-                "checkpoint 的数据集、实验配置、特征格式或 train/val/test 划分"
+                "checkpoint 的数据集、实验配置、特征格式、train/val/test 划分或选择策略"
                 "与当前配置不一致；必须重新训练，不能继续使用旧 checkpoint。"
             )
     model.load_state_dict(checkpoint["model"])

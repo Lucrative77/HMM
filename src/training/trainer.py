@@ -10,7 +10,7 @@ import torch
 
 from data.actor_dataset import ActorRepository
 from data.pair_dataset import PairRecord
-from evaluation.evaluator import encode_actor_cache, score_pairs
+from evaluation.evaluator import encode_actor_cache, probabilities_from_logits, score_pair_logits
 from evaluation.threshold import select_validation_threshold
 from losses.adversarial import domain_classification_loss
 from losses.bpr import bpr_loss
@@ -62,12 +62,15 @@ class HMMTrainer:
             "model_mode": str(config["project"]["mode"]),
             "feature_cache_format": str(config["features"]["format"]),
             "pair_split_fingerprints": dict(config.get("_pair_split_fingerprints", {})),
+            "model_selection": "min_validation_bce",
+            "threshold_selection": "max_accuracy_then_f1_closest_0.5_then_smaller",
         }
         training = config["training"]
         self.optimizer = torch.optim.Adam(
             model.parameter_groups(training["encoder_learning_rate"], training["learning_rate"]),
             weight_decay=float(training["weight_decay"]),
         )
+        self.validation_criterion = torch.nn.BCEWithLogitsLoss()
         self.amp_enabled = bool(training["mixed_precision"] and device.type == "cuda")
         self.amp_dtype = _resolve_amp_dtype(config, device)
         scaler_enabled = self.amp_enabled and self.amp_dtype == torch.float16
@@ -98,8 +101,9 @@ class HMMTrainer:
             raise ValueError(f"不支持的 lr_schedule: {lr_schedule!r}，可选 constant/cosine")
         self.history: list[dict[str, Any]] = []
         self.start_epoch = 1
-        self.best_f1 = float("-inf")
+        self.best_validation_loss = float("inf")
         self.best_epoch = 0
+        self.bad_epochs = 0
         resume = training.get("resume_from")
         if resume:
             state = load_checkpoint(
@@ -111,8 +115,13 @@ class HMMTrainer:
                 expected_metadata=self.checkpoint_metadata,
             )
             self.start_epoch = int(state["epoch"]) + 1
-            self.best_f1 = float(state.get("best_f1", self.best_f1))
+            self.best_validation_loss = float(
+                state.get("best_validation_loss", self.best_validation_loss)
+            )
             self.best_epoch = int(state.get("best_epoch", 0))
+            self.bad_epochs = int(
+                state.get("bad_epochs", max(0, int(state["epoch"]) - self.best_epoch))
+            )
             self.history = list(state.get("history", []))
 
     def _optimizer_step(self) -> None:
@@ -251,13 +260,22 @@ class HMMTrainer:
             actor_ids,
             int(self.config["evaluation"]["actor_batch_size"]),
         )
-        scores = score_pairs(self.model, self.validation_pairs, cache)
+        logits = score_pair_logits(self.model, self.validation_pairs, cache)
         labels = [pair.label for pair in self.validation_pairs]
+        logit_tensor = torch.tensor(logits, dtype=torch.float32)
+        if logit_tensor.numel() == 0 or not bool(torch.isfinite(logit_tensor).all()):
+            raise RuntimeError("验证集必须包含有限的二分类 logits")
+        validation_loss = self.validation_criterion(
+            logit_tensor,
+            torch.tensor(labels, dtype=torch.float32),
+        ).item()
+        probabilities = probabilities_from_logits(logits)
         criterion = str(
-            self.config["evaluation"].get("threshold_criterion", "max_f1_then_accuracy")
+            self.config["evaluation"].get("threshold_criterion", "max_accuracy_then_f1")
         )
-        selection = select_validation_threshold(labels, scores, criterion=criterion)
+        selection = select_validation_threshold(labels, probabilities, criterion=criterion)
         return {
+            "loss": validation_loss,
             "threshold": selection.threshold,
             **selection.metrics.to_dict(),
         }
@@ -266,7 +284,7 @@ class HMMTrainer:
         training = self.config["training"]
         epochs = int(training["epochs"])
         early = training["early_stopping"]
-        stale_epochs = 0
+        stale_epochs = self.bad_epochs
         for epoch in range(self.start_epoch, epochs + 1):
             train_metrics = self._train_epoch(epoch)
             validation_metrics = self._validate()
@@ -274,10 +292,10 @@ class HMMTrainer:
             self.history.append(entry)
             with (self.run_dir / "logs" / "history.json").open("w", encoding="utf-8") as handle:
                 json.dump(self.history, handle, ensure_ascii=False, indent=2)
-            current_f1 = float(validation_metrics["f1"])
-            improved = current_f1 > self.best_f1
+            current_validation_loss = float(validation_metrics["loss"])
+            improved = current_validation_loss < self.best_validation_loss
             if improved:
-                self.best_f1 = current_f1
+                self.best_validation_loss = current_validation_loss
                 self.best_epoch = epoch
                 stale_epochs = 0
                 save_checkpoint(
@@ -286,28 +304,33 @@ class HMMTrainer:
                     self.optimizer,
                     self.scaler,
                     epoch,
-                    self.best_f1,
+                    self.best_validation_loss,
                     self.best_epoch,
+                    stale_epochs,
                     self.history,
                     self.checkpoint_metadata,
                 )
             else:
                 stale_epochs += 1
+            self.bad_epochs = stale_epochs
             save_checkpoint(
                 self.run_dir / "checkpoint" / "last_model.pt",
                 self.model,
                 self.optimizer,
                 self.scaler,
                 epoch,
-                self.best_f1,
+                self.best_validation_loss,
                 self.best_epoch,
+                stale_epochs,
                 self.history,
                 self.checkpoint_metadata,
             )
             LOGGER.info(
-                "epoch=%d loss=%.6f val_f1=%.6f val_accuracy=%.6f threshold=%.6f best_epoch=%d",
+                "epoch=%d loss=%.6f val_loss=%.6f val_f1=%.6f val_accuracy=%.6f "
+                "threshold=%.6f best_epoch=%d",
                 epoch,
                 train_metrics["loss"],
+                validation_metrics["loss"],
                 validation_metrics["f1"],
                 validation_metrics["accuracy"],
                 validation_metrics["threshold"],
@@ -316,7 +339,7 @@ class HMMTrainer:
             if self.scheduler is not None:
                 self.scheduler.step()
             if early.get("enabled", True) and stale_epochs >= int(early["patience"]):
-                LOGGER.info("验证 F1 连续 %d 个 epoch 未提升，提前停止", stale_epochs)
+                LOGGER.info("验证 BCE 连续 %d 个 epoch 未降低，提前停止", stale_epochs)
                 break
         load_checkpoint(
             self.run_dir / "checkpoint" / "best_model.pt",
@@ -325,6 +348,6 @@ class HMMTrainer:
         )
         return {
             "best_epoch": self.best_epoch,
-            "best_validation_f1": self.best_f1,
+            "best_validation_loss": self.best_validation_loss,
             "epochs_completed": len(self.history),
         }
