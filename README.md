@@ -90,6 +90,8 @@ bash scripts/run_hmm.sh "${CONFIG}"
 
 视频按完整 `video_path` 编码：程序按 `clip_XXX/frame_XXX` 的自然顺序合并该视频的全部帧，再统一采样一次；不会把各个 `clip_XXX` 当作独立视频样本。
 
+已有文本和图片缓存时，可运行 `python scripts/reencode_video.py --config "${CONFIG}" --device cuda`，仅替换 ViViT 与 CLIP 视频特征；中断后重新运行会跳过已完成的 actor。
+
 训练脚本仍使用 BPR 与域对抗损失更新参数，但以验证集 BCE 最低值选择 `best_model.pt`；训练结束后使用最佳模型的验证集概率按 Accuracy、F1、接近 0.5、较小阈值的顺序选择阈值并写回 checkpoint，测试集只读取该阈值。数据划分变化后，旧 checkpoint 会因划分指纹不一致而被拒绝。
 
 ### 4. 提交六个 Slurm 实验

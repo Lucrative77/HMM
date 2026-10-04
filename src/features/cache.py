@@ -85,6 +85,45 @@ class FeatureCacheStore:
             "padded_video_frames": int(stats.get("padded_video_frames", 0)),
             "features": {key: features[key].detach().cpu().to(torch.float16) for key in FEATURE_KEYS},
         }
+        video_encoding = stats.get("video_encoding")
+        if isinstance(video_encoding, Mapping):
+            payload["video_encoding"] = dict(video_encoding)
+        output = self.actor_path(record.actor_id)
+        temporary = output.with_suffix(output.suffix + ".tmp")
+        torch.save(payload, temporary)
+        temporary.replace(output)
+
+    def write_video_features(
+        self,
+        record: ActorRecord,
+        existing_payload: Mapping[str, Any],
+        video: torch.Tensor,
+        clip_tv_video: torch.Tensor,
+        padded_video_frames: int,
+        video_encoding: Mapping[str, Any],
+    ) -> None:
+        """只替换视频字段，原样保留 actor 缓存中的文本和图片张量。"""
+
+        existing_features = existing_payload.get("features")
+        if not isinstance(existing_features, Mapping):
+            raise ValueError(f"actor {record.actor_id} 的缓存缺少 features 映射")
+        payload = dict(existing_payload)
+        features = dict(existing_features)
+        features["video"] = video.detach().cpu().to(torch.float16)
+        features["clip_tv_video"] = clip_tv_video.detach().cpu().to(torch.float16)
+        payload.update(
+            {
+                "format": self.expected_format,
+                "actor_id": record.actor_id,
+                "platform": record.platform,
+                "input_signature": actor_input_signature(record),
+                "videos": int(video.shape[0]),
+                "padded_video_frames": int(padded_video_frames),
+                "features": features,
+                "video_encoding": dict(video_encoding),
+            }
+        )
+        self.actor_dir.mkdir(parents=True, exist_ok=True)
         output = self.actor_path(record.actor_id)
         temporary = output.with_suffix(output.suffix + ".tmp")
         torch.save(payload, temporary)

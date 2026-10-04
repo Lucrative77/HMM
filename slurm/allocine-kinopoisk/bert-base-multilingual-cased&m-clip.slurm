@@ -41,8 +41,8 @@ PY
 
 stage "只读检查数据"
 python -u scripts/inspect_data.py --config "${CONFIG}"
-stage "检查并补全模态特征缓存"
-python -u scripts/encode_features.py --config "${CONFIG}" --device cuda
+stage "保留文本和图片缓存，只重编码完整视频"
+python -u scripts/reencode_video.py --config "${CONFIG}" --device cuda
 stage "训练、验证并测试"
 bash scripts/run_hmm.sh "${CONFIG}"
 stage "实验完成：${OUTPUT_ROOT}"
