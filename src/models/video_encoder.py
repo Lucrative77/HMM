@@ -8,7 +8,7 @@ import torch
 from torch import nn
 from transformers import VivitImageProcessor, VivitModel
 
-from data.frame_loader import SampledVideo, load_video_segments
+from data.frame_loader import SampledVideo, load_sampled_video
 
 
 class VideoEncoder(nn.Module):
@@ -38,7 +38,9 @@ class VideoEncoder(nn.Module):
     def load_videos(self, paths: Sequence[Path], padding: str) -> list[SampledVideo]:
         loaded: list[SampledVideo] = []
         for path in paths:
-            loaded.extend(load_video_segments(path, self.required_frames, padding))
+            video = load_sampled_video(path, self.required_frames, padding)
+            if video is not None:
+                loaded.append(video)
         return loaded
 
     def forward(self, videos: Sequence[SampledVideo], batch_size: int = 1) -> torch.Tensor:

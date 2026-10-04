@@ -15,7 +15,7 @@ data:
 
 features:
   enabled: true
-  format: hmm_raw_modal_features_v6_clip_segments_sentence_mclip_unbounded_mbert_mclip
+  format: hmm_raw_modal_features_v5_sentence_mclip_unbounded_mbert_mclip
   cache_dir: "processed/douban-imdb/bert-base-multilingual-cased&m-clip/features"
   dtype: float16
 

@@ -15,7 +15,7 @@ data:
 
 features:
   enabled: true
-  format: hmm_raw_modal_features_v6_clip_segments_hf_clip_unbounded_bert_clip
+  format: hmm_raw_modal_features_v5_hf_clip_unbounded_bert_clip
   cache_dir: "processed/allocine-kinopoisk/bert&clip/features"
   dtype: float16
 

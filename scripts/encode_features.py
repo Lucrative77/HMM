@@ -60,6 +60,7 @@ def _encoding_contract(config: Mapping[str, Any], model_keys: tuple[str, ...]) -
             for key in model_keys
         },
         "video_padding": str(config["preprocessing"].get("video_padding", "last")),
+        "video_input_unit": "video_path",
     }
 
 
@@ -130,7 +131,15 @@ def main() -> None:
         try:
             existing_metadata = store.read_metadata(allow_incomplete=True)
         except (OSError, ValueError) as exc:
-            logging.warning("现有 metadata 不可复用，将重新编码: %s", exc)
+            raise RuntimeError(
+                "现有特征缓存 metadata 无法兼容，已拒绝自动重新编码和覆盖。"
+                "请先核对配置；确认需要全量重编码时才显式增加 --force。"
+            ) from exc
+    elif not args.force and store.actor_dir.is_dir() and any(store.actor_dir.glob("*.pt")):
+        raise RuntimeError(
+            "检测到已有 actor 特征文件但缺少 metadata.json，已拒绝自动重新编码和覆盖。"
+            "请恢复对应 metadata；确认需要全量重编码时才显式增加 --force。"
+        )
 
     reusable_ids: set[str] = set()
     invalid_reasons: Counter[str] = Counter()
@@ -141,7 +150,10 @@ def main() -> None:
     if metadata_compatible and existing_metadata is not None:
         dimensions = existing_metadata.get("dimensions")
         if not isinstance(dimensions, Mapping):
-            metadata_compatible = False
+            raise RuntimeError(
+                "现有特征缓存 metadata 缺少 dimensions，已拒绝自动重新编码。"
+                "确认需要全量重编码时才显式增加 --force。"
+            )
         else:
             for actor_id in tqdm(actors.ids(), desc="checking feature cache"):
                 valid, reason = store.validate_actor(actors[actor_id], dimensions)
@@ -158,6 +170,17 @@ def main() -> None:
         store.write_metadata(existing_metadata)
         logging.info("特征缓存完整且兼容，跳过编码: %s（actors=%d）", cache_dir, len(actors))
         return
+
+    if existing_metadata is not None and not args.force and not metadata_compatible:
+        raise RuntimeError(
+            "现有特征缓存与当前模型或编码配置不兼容，已拒绝自动重新编码和覆盖。"
+            "请使用生成该缓存的原配置；确认需要全量重编码时才显式增加 --force。"
+        )
+    if existing_metadata is not None and not args.force and not reusable_ids:
+        raise RuntimeError(
+            "已有缓存中没有任何 actor 通过兼容性校验，已拒绝自动全量重新编码和覆盖。"
+            "请检查日志中的缓存格式与数据版本；确认需要全量重编码时才显式增加 --force。"
+        )
 
     if args.force:
         logging.info("--force 已启用，将重新编码全部 %d 个 actor", len(actors))
@@ -185,8 +208,10 @@ def main() -> None:
     }
     if reusable_ids and existing_metadata is not None:
         if existing_metadata.get("dimensions") != dimensions:
-            logging.warning("缓存特征维度已变化，取消复用并重新编码全部 actor")
-            reusable_ids.clear()
+            raise RuntimeError(
+                "已有缓存的特征维度与当前模型不一致，已拒绝自动重新编码和覆盖。"
+                "确认需要全量重编码时才显式增加 --force。"
+            )
 
     metadata = {
         "format": cache_format,
@@ -221,21 +246,20 @@ def main() -> None:
                 "stride": encoder.clip_text_video.text_window_stride,
             },
         },
-        "video_segments": {
+        "video_encoding": {
             "layout": "<video_id>/clip_XXX/frame_XXX.jpg",
-            "input_unit": "clip_XXX",
-            "model_frames_per_segment": int(encoder.video_encoder.required_frames),
+            "input_unit": "video_path",
+            "clip_handling": "flatten_in_natural_order",
+            "model_frames_per_video": int(encoder.video_encoder.required_frames),
             "padding": str(encode_config["preprocessing"].get("video_padding", "last")),
         },
         "environment": capture_environment(),
     }
     store.write_metadata(metadata)
 
-    ids = actors.ids()
+    pending_ids = [actor_id for actor_id in actors.ids() if actor_id not in reusable_ids]
     with torch.no_grad():
-        for actor_id in tqdm(ids, desc="encoding actors"):
-            if actor_id in reusable_ids:
-                continue
+        for actor_id in tqdm(pending_ids, desc="encoding missing actors"):
             record = actors[actor_id]
             raw = encoder._encode_raw(record)
             store.write_actor(

@@ -86,7 +86,9 @@ python scripts/encode_features.py --config "${CONFIG}" --device cuda
 bash scripts/run_hmm.sh "${CONFIG}"
 ```
 
-`encode_features.py` 会复用完整且兼容的已有缓存；新增、缺失或损坏的 actor 只补充编码。仅在确实需要全部重编码时增加 `--force`。
+`encode_features.py` 会复用完整且兼容的已有缓存；新增、缺失或损坏的 actor 只补充编码。脚本不会因 metadata、模型或配置不兼容而自动覆盖已有缓存，而是直接报错；仅在确认确实需要全部重编码时才增加 `--force`。
+
+视频按完整 `video_path` 编码：程序按 `clip_XXX/frame_XXX` 的自然顺序合并该视频的全部帧，再统一采样一次；不会把各个 `clip_XXX` 当作独立视频样本。
 
 训练脚本仍使用 BPR 与域对抗损失更新参数，但以验证集 BCE 最低值选择 `best_model.pt`；训练结束后使用最佳模型的验证集概率按 Accuracy、F1、接近 0.5、较小阈值的顺序选择阈值并写回 checkpoint，测试集只读取该阈值。数据划分变化后，旧 checkpoint 会因划分指纹不一致而被拒绝。
 
