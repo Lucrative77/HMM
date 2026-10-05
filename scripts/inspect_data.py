@@ -59,7 +59,10 @@ def main() -> None:
         raise ValueError(f"检查报告必须写入当前实验输出目录 {output_root}: {output_dir}") from exc
     output_dir.mkdir(parents=True, exist_ok=True)
     print(f"开始只读检查数据，报告目录：{output_dir}", flush=True)
-    print("正在读取演员并核验媒体路径；图片解码可能需要较长时间……", flush=True)
+    if args.skip_image_decode:
+        print("正在读取演员并核验媒体路径；已跳过逐张图片解码。", flush=True)
+    else:
+        print("正在读取演员并核验媒体路径；图片解码可能需要较长时间……", flush=True)
     actors = load_actor_repository(config, verify_images=not args.skip_image_decode)
     source = config["project"]["source_platform"]
     target = config["project"]["target_platform"]

@@ -40,7 +40,7 @@ assert torch.cuda.is_available()
 PY
 
 stage "只读检查数据"
-python -u scripts/inspect_data.py --config "${CONFIG}"
+python -u scripts/inspect_data.py --config "${CONFIG}" --skip-image-decode
 stage "保留文本和图片缓存，只重编码完整视频"
 python -u scripts/reencode_video.py --config "${CONFIG}" --device cuda
 stage "训练、验证并测试"

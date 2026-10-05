@@ -114,6 +114,19 @@ squeue -u "$USER" -o "%.18i %.28j %.2t %.10M %.10l %R"
 tail -f 'outputs/douban-imdb/bert&clip/logs/slurm-<作业ID>.log'
 ```
 
+特征缓存已经准备完成时，可提交只检查环境并直接训练的对应脚本；原脚本仍然保留：
+
+```bash
+sbatch 'slurm/douban-imdb/bert&clip-train-only.slurm'
+sbatch 'slurm/douban-imdb/bert-base-multilingual-cased&m-clip-train-only.slurm'
+sbatch 'slurm/douban-imdb/xlm-r&m-clip-train-only.slurm'
+sbatch 'slurm/allocine-kinopoisk/bert&clip-train-only.slurm'
+sbatch 'slurm/allocine-kinopoisk/bert-base-multilingual-cased&m-clip-train-only.slurm'
+sbatch 'slurm/allocine-kinopoisk/xlm-r&m-clip-train-only.slurm'
+```
+
+训练专用作业日志位于对应实验的 `outputs/<数据集>/<配置名>/logs/train-only-slurm-<作业ID>.log`。
+
 ### 5. 输出位置
 
 ```text
