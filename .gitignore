@@ -1,27 +1,15 @@
-# Python bytecode and packaging
+# Python
 __pycache__/
 *.py[cod]
-*.egg-info/
-build/
-dist/
-
-# Local environments and machine-specific files
 .venv/
-venv/
+
+# Local files
 .env
 .env.*
 .DS_Store
 
-# Tool caches
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-.huggingface_cache/
-
-# Generated HMM artifacts (Dataset is always external and read-only)
+# Encoded data
 /processed/
-/outputs/
 
-# Scheduler and console logs
-*.out
-*.err
+# Checkpoints, results and logs
+/outputs/

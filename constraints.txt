@@ -1,0 +1,22 @@
+# Resolved for Python 3.10 on CentOS 7 / glibc 2.17 / x86_64
+torch==2.5.1
+torchvision==0.20.1
+
+# Direct project dependencies
+transformers==4.46.3
+sentence-transformers==3.3.1
+huggingface-hub==0.26.2
+safetensors==0.4.5
+tokenizers==0.20.3
+
+# Graph and numerical computing
+networkx==3.4.2
+gensim==4.3.3
+numpy==1.26.4
+scipy==1.13.1
+
+# Configuration, media, progress, and downloads
+PyYAML==6.0.2
+Pillow==11.0.0
+tqdm==4.67.0
+requests==2.32.3

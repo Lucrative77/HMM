@@ -1,5 +1,4 @@
-# torch==2.5.1 与 torchvision==0.20.1 由 scripts/setup_env.sh
-# 从 PyTorch CUDA 12.1 官方源单独安装，避免 pip 误装 CPU 或其他 CUDA 构建。
+# torch==2.5.1 与 torchvision==0.20.1 需按 README 从 PyTorch CUDA 12.1 索引单独安装
 
 # Model backbones
 transformers==4.46.3

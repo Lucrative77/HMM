@@ -1,0 +1,63 @@
+paths:
+  dataset_root: ../Dataset/eiga-cine21
+  models_root: ../Models
+  processed_root: processed/eiga-cine21
+  output_root: outputs/eiga-cine21
+  social_path: processed/eiga-cine21/common/social_features.pt
+
+experiment:
+  name: translate
+
+data:
+  dataset_name: eiga-cine21
+  source_platform: eiga
+  target_platform: cine21
+  text_source: translation
+  translation_dir: /public/home/robertchen/tlx20254227039/UIL/UserNet/processed/eiga-cine21/translation
+
+features:
+  image_path: processed/eiga-cine21/common/image_features.pt
+  video_path: processed/eiga-cine21/common/video_features.pt
+  text_path: processed/eiga-cine21/translate/text_features.pt
+  dtype: float16
+
+models:
+  bert: bert-base-uncased
+  resnet: resnet101-imagenet1k-v2/resnet101-cd907fc2.pth
+  vivit: vivit-b-16x2-kinetics400
+  clip: clip-vit-base-patch32
+
+model:
+  fusion_dim: 256
+  projection_hidden_dim: 512
+  projection_dropout: 0.2
+  similarity_eps: 1.0e-6
+  gat_negative_slope: 0.2
+  discriminator_dropout: 0.2
+
+graph:
+  node2vec:
+    dimensions: 128
+    walk_length: 40
+    num_walks: 10
+    window: 10
+    epochs: 5
+    fixed: true
+
+training:
+  seed: 43
+  learning_rate: 0.0001
+  encoder_learning_rate: 0.00001
+  discriminator_learning_rate: 0.0001
+  weight_decay: 0.0
+  epochs: 200
+  batch_size: 4
+  mixed_precision: true
+  lambda_adv: 0.05
+
+evaluation:
+  actor_batch_size: 1
+  metrics: [accuracy, precision, recall, f1]
+
+runtime:
+  mixed_precision_dtype: float16
